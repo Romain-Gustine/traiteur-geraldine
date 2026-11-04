@@ -1,0 +1,19 @@
+import type { AssignRole } from '../domain/assignments'
+import type { PlanningRange } from '../domain/planning'
+import { api } from './http'
+
+export type PlanningItem = {
+  eventId: string
+  reference: string
+  title: string
+  status: string
+  eventDate: string
+  startTime: string | null
+  endTime: string | null
+  location: string | null
+  role: AssignRole | null
+  vehicles: { name: string; plate: string }[]
+}
+
+// US5 : uniquement mes affectations (le serveur filtre sur la personne connectée).
+export const getMyPlanning = (range: PlanningRange) => api<{ range: PlanningRange; from: string; to: string; items: PlanningItem[] }>('GET', `/planning?range=${range}`)

@@ -6,6 +6,7 @@ import { authRoutes } from './routes/auth.ts'
 import { clientRoutes } from './routes/clients.ts'
 import { eventRoutes } from './routes/events.ts'
 import { notificationRoutes } from './routes/notifications.ts'
+import { planningRoutes } from './routes/planning.ts'
 import { pricingRoutes } from './routes/pricing.ts'
 import { productRoutes } from './routes/products.ts'
 
@@ -23,6 +24,7 @@ export function createApp(db: Db) {
   app.use('/api/pricing', pricingRoutes(db))
   app.use('/api/events', eventRoutes(db))
   app.use('/api/assignments', assignmentRoutes(db))
+  app.use('/api/planning', planningRoutes(db))
   app.use('/api/notifications', notificationRoutes(db))
 
   app.use('/api', (_req, res) => void res.status(404).json({ error: 'Route inconnue.' }))

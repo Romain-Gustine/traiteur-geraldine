@@ -68,8 +68,8 @@ export const MODULES: readonly AppModule[] = [
   { id: 'affectations', label: 'Affectations', path: '/affectations', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
   { id: 'planning_semaine', label: 'Planning de la semaine', path: '/planning-semaine', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
   { id: 'absences_rh', label: 'Absences à valider', path: '/absences', roles: ['admin_ceo', 'rh_logistique'], available: false }, // US3
-  { id: 'planning', label: 'Mon planning', path: '/planning', roles: ['employe_terrain'], available: false }, // US5
-  { id: 'mes_evenements', label: 'Mes événements', path: '/mes-evenements', roles: ['maitre_hotel'], available: false }, // US1, US5
+  { id: 'planning', label: 'Mon planning', path: '/planning', roles: ['employe_terrain'], available: true }, // US5
+  { id: 'mes_evenements', label: 'Mes événements', path: '/mes-evenements', roles: ['maitre_hotel'], available: true }, // US1, US5
   { id: 'achats', label: 'Production et achats', path: '/achats', roles: ['admin_ceo', 'responsable_cuisine'], available: false }, // US9
   { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US4B
   { id: 'a_facturer', label: 'À facturer', path: '/a-facturer', roles: ['admin_ceo', 'facturation'], available: false }, // US8

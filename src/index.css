@@ -108,3 +108,18 @@ h3 {
     animation: none !important;
   }
 }
+
+/* US5 / US8 / US9 : vues imprimables. Le menu et les boutons sont masqués (classe print:hidden), le fond est blanc. */
+@media print {
+  html,
+  body {
+    background: #fff;
+    font-size: 12pt;
+  }
+  main {
+    padding: 0 !important;
+  }
+  a {
+    text-decoration: none;
+  }
+}

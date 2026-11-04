@@ -20,3 +20,11 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | Un conflit (personne ou véhicule déjà affecté sur un créneau qui chevauche, absence validée, flexi non disponible) bloque. Seul admin_ceo peut forcer, avec un motif tracé dans l'historique du dossier. Le RH ne peut pas forcer. | Le RH doit-il pouvoir forcer lui-même ? |
 | Un événement sans horaires est considéré comme occupant toute la journée. Une heure de fin avant l'heure de début signifie « après minuit ». | — |
 | L'employé affecté ou désaffecté reçoit une notification dans l'application. | — |
+
+## US5 — Mon planning du jour
+| Hypothèse | Question à poser au client |
+|---|---|
+| « Cette semaine » va du lundi au dimanche ; le maître d'hôtel a en plus l'onglet « À venir » (60 jours), qui tient lieu de « Mes événements ». | Combien de jours à l'avance un employé veut-il voir son planning ? |
+| Le véhicule n'est montré qu'aux chauffeurs (tous les véhicules de l'événement). | Un véhicule est-il attribué à un chauffeur précis ? |
+| Le « nom de l'événement » est composé : type de prestation · entreprise (ou nom) du client. | Quel nom les équipes utilisent-elles pour reconnaître un événement ? |
+| L'itinéraire est un lien vers l'application de cartes de l'appareil (aucun service intégré). | — |
