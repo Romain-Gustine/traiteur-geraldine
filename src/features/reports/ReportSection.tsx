@@ -3,9 +3,10 @@ import { Send } from 'lucide-react'
 import { ApiError } from '../../data/http'
 import { getReport, saveReportDraft, sendReport, type ReportAccess } from '../../data/reports'
 import { formatDateTime } from '../../domain/format'
-import { REPORT_FIELDS, type ReportFields } from '../../domain/reports'
+import { REPORT_FIELDS, REPORT_READERS, type ReportFields } from '../../domain/reports'
 import type { EventStatus } from '../../domain/statuses'
 import { Badge, Button, Card, ConfirmModal, Textarea, useToast } from '../../ui'
+import { useAuth } from '../auth/AuthContext'
 
 const empty: ReportFields = { course: '', incidents: '', clientRemarks: '', gaps: '' }
 
@@ -25,18 +26,22 @@ export function ReportView({ r }: { r: ReportFields & { author: string; sentAt: 
 
 // US2 : rapport d'événement sur la fiche. Le maître d'hôtel affecté le rédige (brouillon, puis « Envoyer le rapport ») quand
 // l'événement est En cours ou Clôturé ; les rôles de bureau lisent le rapport envoyé. Saisie confortable sur mobile.
-export function ReportSection({ eventId, status }: { eventId: string; status: EventStatus; assignedMaitreHotel?: boolean }) {
+export function ReportSection({ eventId, status, assignedMaitreHotel = false }: { eventId: string; status: EventStatus; assignedMaitreHotel?: boolean }) {
   const toast = useToast()
+  const { profile } = useAuth()
+  // Le serveur refuse (403) les rôles sans accès : on ne les interroge même pas (pas de requête inutile ni d'erreur en console).
+  const allowed = Boolean(profile) && ((REPORT_READERS as readonly string[]).includes(profile!.role) || (profile!.role === 'maitre_hotel' && assignedMaitreHotel))
   const [access, setAccess] = useState<ReportAccess | null | undefined>(undefined)
   const [form, setForm] = useState<ReportFields>(empty)
   const [busy, setBusy] = useState<'save' | 'send' | null>(null)
   const [confirm, setConfirm] = useState(false)
 
   const load = useCallback(async () => {
+    if (!allowed) return setAccess(null)
     const a = await getReport(eventId).catch(() => null)
     setAccess(a)
     if (a?.report) setForm({ course: a.report.course, incidents: a.report.incidents, clientRemarks: a.report.clientRemarks, gaps: a.report.gaps })
-  }, [eventId])
+  }, [eventId, allowed])
   useEffect(() => {
     void load()
   }, [load, status])

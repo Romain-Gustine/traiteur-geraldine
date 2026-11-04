@@ -1,6 +1,6 @@
 # Feuille de route
 
-Règle : **une user story par session**. Application **100 % locale** : aucun déploiement, aucun compte externe. À la fin de chaque phase, on s’arrête, on liste les tests manuels, et on valide avant la suivante.
+Règle : **une user story par session** (exception demandée : les phases 3 à 12 ont été réalisées en une seule session, story par story, chacune testée et commitée). Application **100 % locale** : aucun déploiement, aucun compte externe. À la fin de chaque phase, on s’arrête, on liste les tests manuels, et on valide avant la suivante.
 
 | Phase | Contenu | État |
 |---|---|---|

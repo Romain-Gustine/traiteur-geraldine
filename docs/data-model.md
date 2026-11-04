@@ -3,7 +3,7 @@
 Couvre toutes les Must (US12, US4A, US4B, US6, US7, US5, US1, US10, US8) et les Should (US2, US3, US9).
 Base **SQLite locale** (`data/traiteur.db`, ignorée par git) accessible uniquement par l'API Node (`server/`). Schéma dans `server/schema.sql`, volontairement en SQL portable (identifiants texte, dates ISO en texte, montants en centimes entiers) pour pouvoir brancher une base hébergée plus tard : seul `server/db.ts` est à adapter.
 
-**Créé aujourd’hui (Phases 0 à 2)** : `users`, `sessions`, `clients`, `products`, `product_prices`, `events`, `quote_lines`, `quote_line_prices`, `audit_log`, `reference_counters`, `price_overrides` (Phase 2). Les autres tables sont décrites ici et seront ajoutées dans `server/schema.sql`, phase par phase (**`absences` dès la Phase 3 / US4A**, avec absences validées fictives dans le seed).
+**État : toutes les tables ci-dessous existent** dans `server/schema.sql` (les 12 user stories sont construites). Écarts avec le schéma cible d'origine : `change_notifications` est devenue **`notifications`** (générique : modification, affectation, absence, rapport, clôture) ; `stock_levels` n'existe pas (le stock est une colonne de `ingredients` et de `critical_items`) ; ajouts : `event_needs`, `event_item_needs`, `critical_items`, `settings`, `change_requests`, `vat_rates`, `invoice_counters`, `recipes`, `suppliers`, `purchase_snapshots`, `purchase_order_counters` ; `events.onsite_contact` (contact sur place, US1). Voir `docs/hypotheses.md` pour chaque choix.
 
 ```mermaid
 erDiagram
@@ -99,3 +99,19 @@ erDiagram
 - **Absences (US3)** : le backlog est contradictoire (les cuisiniers encodent eux-mêmes, mais sont peu à l’aise avec le numérique). Le modèle permet les deux (saisie par l’employé ou par les RH pour lui).
 - **Recherche de la liste (US12-4)** : filtrée côté interface, suffisant pour quelques centaines de dossiers. À déplacer côté base si le volume augmente.
 - **Accueil par rôle** : une seule route `/accueil` dont les raccourcis dépendent du rôle ; `homePath()` dans `src/domain/roles.ts` permettra de séparer les pages plus tard.
+
+## Rôles et accès aux données (état final, appliqués par l'API)
+
+| Domaine (préfixe API) | Rôles autorisés | Données financières |
+|---|---|---|
+| Dossiers, devis, besoins, validation, modification (`/api/events`, `/api/changes`) | admin_ceo, commercial (décisions : admin_ceo) | oui (prix du devis) |
+| Catalogue et prix (`/api/pricing`) | admin_ceo, responsable_cuisine | oui |
+| Affectations, planning de la semaine (`/api/assignments`) | rh_logistique, admin_ceo (forçage : admin_ceo) | non |
+| Mon planning (`/api/planning`) | employe_terrain, maitre_hotel (leurs affectations) | non |
+| Fiche simplifiée, démarrer, clôturer (`/api/sheets`) | tous les rôles internes (terrain : événements affectés) | **jamais** |
+| Tableau de bord (`/api/dashboard`) | admin_ceo | non (aucun montant) |
+| Facturation (`/api/invoices`) | facturation, admin_ceo | oui |
+| Absences (`/api/absences`) | chacun les siennes ; RH : tout | non |
+| Rapports (`/api/reports`) | maitre_hotel affecté (écriture) ; commercial, RH, admin, facturation (lecture des rapports envoyés) | non |
+| Achats et préparations (`/api/purchasing`) | responsable_cuisine, admin_ceo | non (aucun prix d'achat) |
+| Notifications (`/api/notifications`) | chacun les siennes | jamais |

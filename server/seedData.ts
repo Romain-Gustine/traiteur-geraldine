@@ -49,6 +49,7 @@ const NAMES: [string, string][] = [
   ['Zoé', 'Dumont'], ['Victor', 'Lemaire'], ['Alice', 'Wouters'], ['Maxime', 'Bastin'], ['Camille', 'Thiry'],
   ['Théo', 'Leclercq'], ['Sarah', 'Dupont'], ['Mathis', 'Renaud'], ['Lola', 'Servais'], ['Antoine', 'Collard'],
   ['Eva', 'Hubert'], ['Simon', 'Mathieu'], ['Clara', 'Lejeune'], ['Jules', 'Fontaine'], ['Nina', 'Closset'],
+  ['Oscar', 'Delvaux'], ['Inaya', 'Poncelet'], ['Rayan', 'Baudoin'], ['Margaux', 'Stassin'], ['Elias', 'Delcourt'], ['Lina', 'Marchand'],
 ]
 
 // [sous-type, nombre total souhaité, e-mail du compte de démonstration déjà existant]

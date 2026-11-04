@@ -1,6 +1,6 @@
 # Traiteur Géraldine — prototype
 
-Application web pour centraliser les demandes clients et préparer les devis. **Tout tourne en local** : pas de compte à créer, pas de clé, pas de service externe. Toutes les données sont fictives.
+Application web couvrant le flux complet de Traiteur Géraldine, de la demande client à la facturation : dossiers et devis, contrôles de prix et de faisabilité, affectations, plannings, fiche événement, modification de dernière minute, tableau de bord, facturation, absences, rapports, achats. **Tout tourne en local** : pas de compte à créer, pas de clé, pas de service externe. Toutes les données sont fictives.
 
 ## Prérequis
 **Node.js 20 ou plus récent** (https://nodejs.org). Vérifiez avec `node -v`.
@@ -26,24 +26,45 @@ La base est supprimée et recréée avec les données fictives d’origine.
 ## Comptes de démonstration
 Mot de passe de tous les comptes : `Demo-2026!`
 
-| Rôle | E-mail |
-|---|---|
-| Administrateur (CEO) | admin@demo.example.com |
-| Commercial | commercial@demo.example.com |
-| RH et logistique | rh@demo.example.com |
-| Responsable cuisine | cuisine@demo.example.com |
-| Maître d’hôtel | maitrehotel@demo.example.com |
-| Employé terrain — chauffeur | chauffeur@demo.example.com |
-| Employé terrain — cuisinier | cuisinier@demo.example.com |
-| Employé terrain — serveur | serveur@demo.example.com |
-| Employé terrain — flexi-job | flexi@demo.example.com |
-| Facturation | facturation@demo.example.com |
+| Rôle | E-mail | Accueil |
+|---|---|---|
+| Administrateur (CEO) | admin@demo.example.com | Tableau de bord de la semaine |
+| Commercial | commercial@demo.example.com | Dossiers |
+| RH et logistique | rh@demo.example.com | Affectations |
+| Responsable cuisine | cuisine@demo.example.com | Production et achats |
+| Maître d’hôtel | maitrehotel@demo.example.com | Mes événements |
+| Employé terrain — chauffeur | chauffeur@demo.example.com | Mon planning |
+| Employé terrain — cuisinier | cuisinier@demo.example.com | Mon planning |
+| Employé terrain — serveur | serveur@demo.example.com | Mon planning |
+| Employé terrain — flexi-job | flexi@demo.example.com | Mon planning |
+| Facturation | facturation@demo.example.com | À facturer |
+
+Le seed ajoute aussi du personnel fictif (`serveur2@…` à `serveur12@…`, `cuisinier2@…`, `chauffeur2@…`, `flexi2@…`, `maitrehotel2@…`, etc., même mot de passe) pour que les contrôles de faisabilité et les affectations aient un vrai vivier.
+
+## Modules (par user story)
+| Story | Écran | Rôles |
+|---|---|---|
+| US12 | Dossiers, devis | admin, commercial |
+| US4B | Catalogue et prix, dérogations | admin, cuisine |
+| US4A | Besoins, faisabilité, forçage du CEO (sur le dossier) | admin, commercial |
+| US7 | Affectations, planning de la semaine | RH, admin |
+| US5 | Mon planning (imprimable) | terrain, maître d’hôtel |
+| US1 | Fiche événement simplifiée, démarrer / clôturer | tous (terrain : ses événements) |
+| US6 | Modifier la commande, demandes de modification | commercial, admin |
+| US10 | Tableau de bord | admin |
+| US8 | À facturer, facture, export CSV | facturation, admin |
+| US3 | Mes absences, absences à valider | tous / RH |
+| US2 | Rapport d’événement, liste des rapports | maître d’hôtel, bureau |
+| US9 | Production et achats, bons de commande | cuisine, admin |
+
+Une **cloche** (en-tête) affiche les notifications dans l’application (pas d’e-mail).
 
 La page de connexion affiche aussi, en mode développement uniquement, un bloc « Comptes de démonstration » (connexion en un clic).
 
 ## Autres commandes
 - `npm test` : tests des règles métier et des droits d’accès de l’API (Vitest).
 - `npm run build` : compile le front pour vérification.
+- `npm run test:e2e` : test de bout en bout (Playwright) sur une **instance séparée** (ports 5273 et 3101, base temporaire) ; il génère les captures dans `docs/captures/`. Première fois : `npx playwright install chromium`.
 
 ## Comment c’est fait
 - **Front** : Vite + React + TypeScript + Tailwind, sur le port 5173.
@@ -52,5 +73,6 @@ La page de connexion affiche aussi, en mode développement uniquement, un bloc �
 
 ## Documentation
 - `docs/data-model.md` : modèle de données et hypothèses
-- `docs/ROADMAP.md` : phases à venir
+- `docs/ROADMAP.md` : phases et état
+- `docs/hypotheses.md` : hypothèses prises et questions à poser au client
 - `CLAUDE.md` : conventions du projet (dont la règle « local uniquement, pas de déploiement »)
