@@ -19,6 +19,11 @@ const FIELD_LABELS: Record<string, string> = {
   label: 'Libellé (ligne de devis)',
   unit_price: 'Prix unitaire (ligne de devis)',
   derogation: 'Dérogation de prix',
+  forcage_faisabilite: 'Forçage de la faisabilité',
+  besoin_serveur: 'Besoin en serveurs',
+  besoin_cuisinier: 'Besoin en cuisiniers',
+  besoin_chauffeur: 'Besoin en chauffeurs',
+  besoin_vehicule: 'Besoin en véhicules',
 }
 
 // Historique : qui a modifié quoi, et quand (lisible par admin_ceo et commercial).
@@ -29,6 +34,7 @@ export function HistoryPanel({ eventId, refreshKey }: { eventId: string; refresh
     listAuditForEvent(eventId).then(setEntries).catch(() => setEntries([]))
   }, [eventId, refreshKey])
 
+  const label = (f: string) => FIELD_LABELS[f] ?? (f.startsWith('article_') ? `Article critique « ${f.slice(8)} »` : f)
   const visible = (entries ?? []).filter((e) => !['id', 'created_by', 'created_at', 'reference', 'event_id', 'product_id', 'position', 'updated_at'].includes(e.field))
 
   return (
@@ -41,7 +47,7 @@ export function HistoryPanel({ eventId, refreshKey }: { eventId: string; refresh
         <ul className="divide-y divide-line text-sm">
           {visible.map((e) => (
             <li key={e.id} className="py-2">
-              <span className="text-muted">{formatDateTime(e.changedAt)}{e.changedBy ? ` · ${e.changedBy}` : ''}</span> — <span className="font-medium">{FIELD_LABELS[e.field] ?? e.field}</span>
+              <span className="text-muted">{formatDateTime(e.changedAt)}{e.changedBy ? ` · ${e.changedBy}` : ''}</span> — <span className="font-medium">{label(e.field)}</span>
               {e.oldValue !== null || e.newValue !== null ? (
                 <span> : {e.oldValue ?? '(vide)'} → {e.newValue ?? '(vide)'}</span>
               ) : null}

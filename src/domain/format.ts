@@ -45,3 +45,20 @@ export function parseDecimal(value: string): number {
   const v = value.trim().replace(/\s/g, '').replace(',', '.')
   return v === '' ? NaN : Number(v)
 }
+
+// 2026-11-14 → « 14/11 » (messages courts).
+export function formatDayMonth(iso: string): string {
+  const [, m, d] = iso.slice(0, 10).split('-')
+  return `${d}/${m}`
+}
+
+// 2026-11-14 → « sam. 14/11 » (listes de planning).
+export function formatWeekdayShort(iso: string): string {
+  const day = new Intl.DateTimeFormat('fr-BE', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`))
+  return `${day} ${formatDayMonth(iso)}`
+}
+
+// Quantité lisible : 12 → « 12 », 2.5 → « 2,5 ».
+export function formatQuantity(n: number): string {
+  return new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 2 }).format(n)
+}

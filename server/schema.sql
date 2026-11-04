@@ -126,3 +126,71 @@ CREATE TABLE audit_log (
   changed_at TEXT NOT NULL
 );
 CREATE INDEX audit_log_event_idx ON audit_log (event_id, changed_at);
+
+-- ===================== US4A : faisabilité =====================
+-- US3 : absences (créée dès US4A pour que les contrôles fonctionnent ; l'écran de saisie arrive avec US3).
+-- Seules les absences « validee » bloquent la faisabilité (US4A) et les affectations (US7).
+-- Pour un flexi-job, la même table sert à déclarer des disponibilités (type « disponibilite ») : un flexi-job n'est compté
+-- en renfort que les jours couverts par une disponibilité validée (hypothèse, voir docs/hypotheses.md).
+CREATE TABLE absences (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('conge','indisponibilite','autre','disponibilite')),
+  status TEXT NOT NULL DEFAULT 'demandee' CHECK (status IN ('demandee','validee','refusee','annulee')),
+  comment TEXT,
+  requested_by TEXT REFERENCES users (id),   -- différent de user_id quand les RH encodent pour l'employé
+  created_at TEXT NOT NULL,
+  decided_by TEXT REFERENCES users (id),
+  decided_at TEXT,
+  decision_reason TEXT,
+  CHECK (end_date >= start_date)
+);
+CREATE INDEX absences_user_idx ON absences (user_id, start_date);
+
+CREATE TABLE vehicles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  plate TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL
+);
+
+-- Articles critiques (10 au maximum) : matériel et produits, avec quantité en stock.
+CREATE TABLE critical_items (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL CHECK (kind IN ('materiel','produit')),
+  unit TEXT NOT NULL,
+  stock_quantity REAL NOT NULL CHECK (stock_quantity >= 0)
+);
+
+-- Besoins du dossier : proposés par la règle de src/domain/feasibility.ts, modifiables par le commercial (customized = 1).
+CREATE TABLE event_needs (
+  event_id TEXT PRIMARY KEY REFERENCES events (id) ON DELETE CASCADE,
+  serveur INTEGER NOT NULL CHECK (serveur >= 0),
+  cuisinier INTEGER NOT NULL CHECK (cuisinier >= 0),
+  chauffeur INTEGER NOT NULL CHECK (chauffeur >= 0),
+  vehicule INTEGER NOT NULL CHECK (vehicule >= 0),
+  customized INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT REFERENCES users (id),
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE event_item_needs (
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL REFERENCES critical_items (id),
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  PRIMARY KEY (event_id, item_id)
+);
+
+-- US4A : forçage de la faisabilité par admin_ceo (qui, quand, motif, manques constatés).
+CREATE TABLE feasibility_overrides (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  approved_by TEXT NOT NULL REFERENCES users (id),
+  justification TEXT NOT NULL CHECK (justification <> ''),
+  shortages TEXT NOT NULL,   -- JSON : manques constatés au moment du forçage
+  at TEXT NOT NULL
+);
+CREATE INDEX feasibility_overrides_event_idx ON feasibility_overrides (event_id);

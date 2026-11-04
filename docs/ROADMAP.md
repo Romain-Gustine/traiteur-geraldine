@@ -7,7 +7,7 @@ Règle : **une user story par session**. Application **100 % locale** : aucun d�
 | 0 | Socle, design system, connexion, seed, documentation | Fait |
 | 1 | US12 Centraliser une demande client | Fait |
 | 2 | US4B Contrôler le prix et la marge | Fait |
-| 3 | US4A Contrôler la faisabilité avant de valider un devis | À faire |
+| 3 | US4A Contrôler la faisabilité avant de valider un devis | Fait |
 | 4 | US7 Affecter le personnel et les véhicules | À faire |
 | 5 | US5 Consulter mon planning du jour | À faire |
 | 6 | US1 Consulter la fiche événement simplifiée | À faire |

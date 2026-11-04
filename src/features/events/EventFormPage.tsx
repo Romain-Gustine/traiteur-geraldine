@@ -13,6 +13,7 @@ import { useAuth } from '../auth/AuthContext'
 import { ClientPicker } from './ClientPicker'
 import { emptyForm, formFromEvent, toDraft, toEventInput, type FormState } from './formState'
 import { HistoryPanel } from './HistoryPanel'
+import { NeedsPanel } from './NeedsPanel'
 import { QuotePanel } from './QuotePanel'
 import { ValidationPanel } from './ValidationPanel'
 
@@ -186,6 +187,7 @@ export function EventFormPage() {
             </dl>
           </Card>
           <QuotePanel eventId={event.id} guestCount={event.guestCount} readOnly={event.status !== 'devis'} onChanged={() => setHistoryKey((k) => k + 1)} />
+          <NeedsPanel eventId={event.id} guestCount={event.guestCount} readOnly={false} refreshKey={historyKey} onSaved={() => setHistoryKey((k) => k + 1)} />
           {event.status === 'devis' && (
             <ValidationPanel
               eventId={event.id}

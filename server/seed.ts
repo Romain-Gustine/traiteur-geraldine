@@ -1,53 +1,18 @@
 // Données de démonstration : EXCLUSIVEMENT fictives. Exécuté automatiquement à la création de la base.
+// Histoire de démo : deux semaines à venir, un week-end chargé (7 événements), tous les statuts représentés.
 
 import bcrypt from 'bcryptjs'
+import { addDays, isWeekend, weekdayIndex } from '../src/domain/dates.ts'
+import { suggestNeeds } from '../src/domain/feasibility.ts'
 import { todayIso } from '../src/domain/format.ts'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../src/features/auth/demoData.ts'
 import type { Db } from './db.ts'
 import { newId, nowIso } from './db.ts'
 import { insertEvent } from './repo.ts'
-
-const CLIENTS = [
-  ['Martin', 'Élodie', 'Brasserie du Parc', '0470 11 22 01'],
-  ['Dupuis', 'Antoine', null, '0470 11 22 02'],
-  ['Lefèvre', 'Camille', 'Cabinet Lefèvre & Associés', '0470 11 22 03'],
-  ['Vandenberghe', 'Pieter', 'Immo Vandenberghe', '0470 11 22 04'],
-  ['Hoffmann', 'Clara', null, '0470 11 22 05'],
-  ['Colin', 'Maxime', 'Colin Menuiserie', '0470 11 22 06'],
-  ['Bertrand', 'Isabelle', null, '0470 11 22 07'],
-  ['Declercq', 'Jonas', 'Declercq Logistics', '0470 11 22 08'],
-  ['Fontaine', 'Sarah', 'Fondation Fontaine', '0470 11 22 09'],
-  ['Wauters', 'Gilles', null, '0470 11 22 10'],
-  ['Marchal', 'Lucie', 'Studio Marchal', '0470 11 22 11'],
-  ['Georges', 'Olivier', null, '0470 11 22 12'],
-  ['Pirotte', 'Valérie', 'École communale de Fleurus', '0470 11 22 13'],
-  ['De Smet', 'Kevin', 'Smet Automobiles', '0470 11 22 14'],
-  ['Laurent', 'Marie', null, '0470 11 22 15'],
-] as const
-
-// [nom, catégorie, unité, prix de vente (€), prix minimum (€)]
-const PRODUCTS: [string, string, string, number, number][] = [
-  ['Assortiment de verrines froides', 'Entrées froides', 'personne', 6.5, 5.2],
-  ['Saumon fumé et blinis', 'Entrées froides', 'personne', 8.9, 7.1],
-  ['Terrine de campagne maison', 'Entrées froides', 'personne', 5.8, 4.6],
-  ['Buffet froid classique', 'Buffets', 'personne', 24.0, 19.5],
-  ['Buffet froid prestige', 'Buffets', 'personne', 36.0, 29.0],
-  ['Buffet chaud du terroir', 'Buffets', 'personne', 28.0, 22.5],
-  ['Suprême de volaille, sauce aux champignons', 'Plats chauds', 'personne', 14.5, 11.8],
-  ['Filet de bar, beurre blanc', 'Plats chauds', 'personne', 19.0, 15.5],
-  ['Carbonade flamande', 'Plats chauds', 'personne', 13.5, 10.9],
-  ['Gratin dauphinois', 'Accompagnements', 'personne', 3.2, 2.5],
-  ['Légumes de saison rôtis', 'Accompagnements', 'personne', 3.0, 2.4],
-  ['Plateau de fromages belges', 'Fromages', 'personne', 6.0, 4.8],
-  ['Assortiment de mignardises', 'Desserts', 'personne', 4.5, 3.6],
-  ['Pièce montée (choux)', 'Desserts', 'pièce', 3.8, 3.0],
-  ['Tarte aux fruits de saison', 'Desserts', 'personne', 4.2, 3.4],
-  ['Boissons softs et eaux', 'Boissons', 'personne', 3.5, 2.8],
-  ['Forfait service et mise en place', 'Service', 'heure', 38.0, 32.0],
-  ['Livraison dans un rayon de 30 km', 'Livraison', 'forfait', 90.0, 75.0],
-]
+import { CLIENTS, CRITICAL_ITEMS, PRODUCTS, VEHICLES, extraPeople } from './seedData.ts'
 
 type Seed = {
+  key: string
   client: number | null
   offset: number | null
   start?: string
@@ -57,94 +22,211 @@ type Seed = {
   type: string | null
   status: string
   notes?: string
-  // [produit, quantité, prix unitaire si différent du prix de vente, dérogation de démo (US4B)]
-  lines?: [string, number, number?, ('demandee' | 'accordee')?][]
+  // [produit, quantité (null = nombre de personnes), prix unitaire si différent du prix de vente, dérogation de démo (US4B)]
+  lines?: [string, number | null, number?, ('demandee' | 'accordee')?][]
+  // US4A : articles critiques nécessaires [nom, quantité]
+  items?: [string, number][]
+  // US4A : forçage de la faisabilité par le CEO (justification)
+  forced?: string
 }
 
-const EVENTS: Seed[] = [
-  { client: 0, offset: null, location: null, guests: 60, type: null, status: 'demande', notes: 'Appel reçu ce matin, date à confirmer.' },
-  { client: 4, offset: 12, location: 'Rue des Tilleuls 8, 4000 Liège', guests: 25, type: 'reception_sur_mesure', status: 'demande' },
-  { client: 2, offset: 5, start: '18:30', end: '23:00', location: 'Avenue Louise 120, 1050 Bruxelles', guests: 45, type: 'evenement_entreprise', status: 'devis', lines: [['Buffet froid prestige', 45], ['Boissons softs et eaux', 45]] },
-  // US4B, démo : une ligne sous le minimum sans dérogation (22,50 € minimum), une ligne sous le minimum avec dérogation du CEO.
-  { client: 7, offset: 9, start: '12:00', end: '16:00', location: 'Zoning industriel, 5000 Namur', guests: 120, type: 'buffet_chaud', status: 'devis', lines: [['Buffet chaud du terroir', 120, 21.0], ['Assortiment de mignardises', 120, 3.2, 'accordee'], ['Livraison dans un rayon de 30 km', 1]] },
-  // US4B, démo : horaires non renseignés (bloque la validation) et dérogation demandée par le commercial, en attente du CEO.
-  { client: 3, offset: 6, location: 'Rue du Commerce 31, 1000 Bruxelles', guests: 30, type: 'reception_sur_mesure', status: 'devis', lines: [['Saumon fumé et blinis', 30, 6.5, 'demandee'], ['Boissons softs et eaux', 30]] },
-  { client: 1, offset: 3, start: '19:00', end: '01:00', location: 'Château de Mélin, 1370 Jodoigne', guests: 150, type: 'mariage', status: 'commande', lines: [['Filet de bar, beurre blanc', 150], ['Plateau de fromages belges', 150], ['Pièce montée (choux)', 150], ['Forfait service et mise en place', 24]] },
-  { client: 8, offset: 7, start: '11:30', end: '15:00', location: 'Place Saint-Lambert 2, 4000 Liège', guests: 80, type: 'buffet_froid', status: 'commande', lines: [['Buffet froid classique', 80], ['Boissons softs et eaux', 80]] },
-  { client: 12, offset: 0, start: '12:00', end: '14:30', location: 'École communale, Rue de l’École 5, 6220 Fleurus', guests: 200, type: 'livraison', status: 'en_cours', lines: [['Carbonade flamande', 200], ['Gratin dauphinois', 200], ['Livraison dans un rayon de 30 km', 1]] },
-  { client: 5, offset: -1, start: '19:00', end: '23:30', location: 'Rue du Moulin 14, 5100 Jambes', guests: 60, type: 'buffet_chaud', status: 'cloture', lines: [['Buffet chaud du terroir', 60], ['Tarte aux fruits de saison', 60]] },
-]
+// Calcule les dossiers selon la date du jour : `sat` = nombre de jours jusqu'au prochain samedi.
+function buildEvents(sat: number): Seed[] {
+  const sun = sat + 1
+  // Les dossiers « hors week-end chargé » évitent le samedi et le dimanche, pour que la démo reste cohérente.
+  const wk = (offset: number, today: string): number => {
+    const d = addDays(today, offset)
+    return isWeekend(d) ? offset + (weekdayIndex(d) === 5 ? 2 : 1) : offset
+  }
+  const today = todayIso()
+  const W = (n: number) => wk(n, today)
+  return [
+    { key: 'demande_sans_date', client: 0, offset: null, location: null, guests: 60, type: null, status: 'demande', notes: 'Appel reçu ce matin, date à confirmer.' },
+    { key: 'demande_liege', client: 4, offset: 12, location: 'Rue des Tilleuls 8, 4000 Liège', guests: 25, type: 'reception_sur_mesure', status: 'demande' },
+    { key: 'devis_louise', client: 2, offset: 5, start: '18:30', end: '23:00', location: 'Avenue Louise 120, 1050 Bruxelles', guests: 45, type: 'evenement_entreprise', status: 'devis', lines: [['Buffet froid prestige', null], ['Boissons softs et eaux', null]] },
+    // US4B, démo : une ligne sous le minimum sans dérogation (22,50 € minimum), une ligne sous le minimum avec dérogation du CEO.
+    { key: 'devis_namur', client: 7, offset: 9, start: '12:00', end: '16:00', location: 'Zoning industriel, 5000 Namur', guests: 120, type: 'buffet_chaud', status: 'devis', lines: [['Buffet chaud du terroir', null, 21.0], ['Assortiment de mignardises', null, 3.2, 'accordee'], ['Livraison dans un rayon de 30 km', 1]] },
+    // US4B, démo : horaires non renseignés (bloque la validation) et dérogation demandée par le commercial, en attente du CEO.
+    { key: 'devis_commerce', client: 3, offset: 6, location: 'Rue du Commerce 31, 1000 Bruxelles', guests: 30, type: 'reception_sur_mesure', status: 'devis', lines: [['Saumon fumé et blinis', null, 6.5, 'demandee'], ['Boissons softs et eaux', null]] },
+    { key: 'devis_colin', client: 5, offset: 8, start: '12:30', end: '16:00', location: 'Rue du Moulin 3, 5100 Jambes', guests: 55, type: 'buffet_froid', status: 'devis', lines: [['Buffet froid classique', null], ['Boissons softs et eaux', null]] },
 
-const addDays = (iso: string, n: number): string => {
-  const d = new Date(`${iso}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + n)
-  return d.toISOString().slice(0, 10)
+    // ----- Commandés proches (indicateurs orange / rouge selon le nombre de jours restants) -----
+    { key: 'cmd_dejeuner', client: 11, offset: W(1), start: '12:00', end: '15:00', location: 'Rue Neuve 40, 1000 Bruxelles', guests: 50, type: 'evenement_entreprise', status: 'commande', notes: 'Déjeuner de direction, accès par le parking souterrain.', lines: [['Buffet froid classique', null], ['Boissons softs et eaux', null]], items: [['Chaises', 50]] },
+    { key: 'cmd_cocktail', client: 13, offset: W(2), start: '18:00', end: '22:00', location: 'Chaussée de Waterloo 800, 1180 Uccle', guests: 35, type: 'reception_sur_mesure', status: 'commande', lines: [['Assortiment de verrines froides', null], ['Saumon fumé et blinis', null], ['Boissons softs et eaux', null]], items: [['Saumon fumé', 3]] },
+    { key: 'cmd_melin', client: 1, offset: W(3), start: '19:00', end: '01:00', location: 'Château de Mélin, 1370 Jodoigne', guests: 150, type: 'mariage', status: 'commande', notes: 'Entrée des fournisseurs par la cour arrière. Un invité végétarien à la table 4.', lines: [['Filet de bar, beurre blanc', null], ['Plateau de fromages belges', null], ['Pièce montée (choux)', null], ['Forfait service et mise en place', 24]], items: [['Chaises', 150], ['Verres à vin', 300], ['Champagne', 20], ['Filet de bar', 22], ['Chafing dishes', 18]] },
+    { key: 'cmd_liege', client: 8, offset: W(7), start: '11:30', end: '15:00', location: 'Place Saint-Lambert 2, 4000 Liège', guests: 80, type: 'buffet_froid', status: 'commande', lines: [['Buffet froid classique', null], ['Boissons softs et eaux', null]], items: [['Chaises', 80], ['Nappes blanches', 10]] },
+    { key: 'cmd_semaine2_a', client: 14, offset: W(10), start: '12:00', end: '16:00', location: 'Rue de la Station 22, 1400 Nivelles', guests: 70, type: 'buffet_chaud', status: 'commande', lines: [['Buffet chaud du terroir', null], ['Gratin dauphinois', null], ['Tarte aux fruits de saison', null]], items: [['Chafing dishes', 8]] },
+    { key: 'cmd_semaine2_b', client: 6, offset: W(14), start: '15:00', end: '23:30', location: 'Ferme du Bois, 1300 Wavre', guests: 100, type: 'mariage', status: 'commande', lines: [['Suprême de volaille, sauce aux champignons', null], ['Légumes de saison rôtis', null], ['Assortiment de mignardises', null], ['Forfait service et mise en place', 8]], items: [['Chaises', 100], ['Verres à vin', 200], ['Champagne', 14]] },
+
+    // ----- Aujourd'hui : en cours -----
+    { key: 'en_cours_fleurus', client: 12, offset: 0, start: '12:00', end: '14:30', location: 'École communale, Rue de l’École 5, 6220 Fleurus', guests: 200, type: 'livraison', status: 'en_cours', notes: 'Livraison en deux tournées, réfectoire au rez-de-chaussée.', lines: [['Carbonade flamande', null], ['Gratin dauphinois', null], ['Livraison dans un rayon de 30 km', 1]] },
+
+    // ----- Clôturés : un à facturer depuis hier, deux autres plus anciens (un déjà facturé) -----
+    { key: 'cloture_jambes', client: 5, offset: -1, start: '19:00', end: '23:30', location: 'Rue du Moulin 14, 5100 Jambes', guests: 60, type: 'buffet_chaud', status: 'cloture', lines: [['Buffet chaud du terroir', null], ['Tarte aux fruits de saison', null]] },
+    { key: 'cloture_marchal', client: 10, offset: -6, start: '11:00', end: '17:00', location: 'Rue Saint-Gilles 90, 4000 Liège', guests: 90, type: 'evenement_entreprise', status: 'cloture', lines: [['Buffet froid prestige', null], ['Boissons softs et eaux', null], ['Forfait service et mise en place', 6]] },
+    { key: 'cloture_wauters', client: 9, offset: -3, start: '18:00', end: '22:00', location: 'Avenue de Tervueren 12, 1040 Etterbeek', guests: 45, type: 'reception_sur_mesure', status: 'cloture', lines: [['Assortiment de verrines froides', null], ['Saumon fumé et blinis', null], ['Assortiment de mignardises', null]] },
+
+    // ----- Week-end chargé : 7 événements (samedi et dimanche) -----
+    { key: 'sat_mariage', client: 3, offset: sat, start: '16:00', end: '01:00', location: 'Domaine des Hauts-Prés, 1380 Lasne', guests: 120, type: 'mariage', status: 'commande', lines: [['Filet de bar, beurre blanc', null], ['Légumes de saison rôtis', null], ['Plateau de fromages belges', null], ['Pièce montée (choux)', null]], items: [['Chafing dishes', 25], ['Chaises', 120], ['Tables rondes', 15], ['Verres à vin', 240], ['Champagne', 12]] },
+    { key: 'sat_entreprise', client: 2, offset: sat, start: '12:00', end: '17:00', location: 'Avenue des Arts 40, 1040 Bruxelles', guests: 60, type: 'evenement_entreprise', status: 'commande', lines: [['Buffet froid prestige', null], ['Boissons softs et eaux', null]], items: [['Chaises', 60], ['Nappes blanches', 8]] },
+    { key: 'sat_reception', client: 4, offset: sat, start: '17:00', end: '21:00', location: 'Rue des Tilleuls 8, 4000 Liège', guests: 40, type: 'reception_sur_mesure', status: 'commande', lines: [['Assortiment de verrines froides', null], ['Terrine de campagne maison', null], ['Tarte aux fruits de saison', null]] },
+    { key: 'sat_chaud', client: 7, offset: sat, start: '18:00', end: '23:00', location: 'Zoning industriel, 5000 Namur', guests: 80, type: 'buffet_chaud', status: 'commande', notes: 'Le CEO a forcé la validation : matériel complété par une location de chafing dishes.', lines: [['Buffet chaud du terroir', null], ['Gratin dauphinois', null]], items: [['Chafing dishes', 20], ['Chaises', 80]], forced: 'Client historique, location de chafing dishes déjà réservée chez un partenaire.' },
+    { key: 'sun_mariage', client: 8, offset: sun, start: '14:00', end: '00:00', location: 'Château de Jehay, 4540 Amay', guests: 150, type: 'mariage', status: 'commande', lines: [['Suprême de volaille, sauce aux champignons', null], ['Gratin dauphinois', null], ['Plateau de fromages belges', null], ['Pièce montée (choux)', null], ['Forfait service et mise en place', 10]], items: [['Chafing dishes', 18], ['Chaises', 150], ['Tables rondes', 19], ['Verres à vin', 300], ['Champagne', 20], ['Foie gras', 3]] },
+    { key: 'sun_buffet', client: 12, offset: sun, start: '11:30', end: '16:00', location: 'Rue de l’Industrie 7, 6000 Charleroi', guests: 70, type: 'buffet_froid', status: 'commande', lines: [['Buffet froid classique', null], ['Assortiment de mignardises', null]], items: [['Chaises', 70]] },
+    { key: 'sun_livraison', client: 0, offset: sun, start: '10:00', end: '13:00', location: 'Brasserie du Parc, Avenue du Parc 2, 1060 Saint-Gilles', guests: 30, type: 'livraison', status: 'commande', lines: [['Assortiment de verrines froides', null], ['Livraison dans un rayon de 30 km', 1]] },
+  ]
 }
 
 const cents = (euros: number) => Math.round(euros * 100)
 
+export type SeedContext = {
+  db: Db
+  now: string
+  today: string
+  users: Map<string, string> // clé « rôle[+sous-type] » → id (comptes de démonstration)
+  staff: Record<'serveur' | 'cuisinier' | 'chauffeur' | 'flexi_job' | 'maitre_hotel', string[]>
+  vehicles: string[]
+  items: Map<string, string>
+  products: Map<string, { id: string; price: number; min: number; category: string; unit: string }>
+  events: Map<string, { id: string; date: string | null; guests: number | null; status: string; seed: Seed }>
+  clients: string[]
+}
+
 export function seed(db: Db, opts: { bcryptRounds?: number } = {}): void {
   const rounds = opts.bcryptRounds ?? 10
   const now = nowIso()
+  const today = todayIso()
   db.transaction(() => {
-    const userIds = new Map<string, string>()
-    const hash = bcrypt.hashSync(DEMO_PASSWORD, rounds)
-    for (const a of DEMO_ACCOUNTS) {
-      const id = newId()
-      userIds.set(a.role + (a.fieldSubtype ?? ''), id)
-      db.prepare('INSERT INTO users (id, email, password_hash, first_name, last_name, role, field_subtype, created_at) VALUES (?,?,?,?,?,?,?,?)').run(
-        id, a.email, hash, a.firstName, a.lastName, a.role, a.fieldSubtype ?? null, now,
-      )
-    }
+    const ctx: SeedContext = { db, now, today, users: new Map(), staff: { serveur: [], cuisinier: [], chauffeur: [], flexi_job: [], maitre_hotel: [] }, vehicles: [], items: new Map(), products: new Map(), events: new Map(), clients: [] }
+    seedPeople(ctx, rounds)
+    seedCatalogue(ctx)
+    seedEvents(ctx)
+    seedAbsences(ctx)
+  })()
+}
 
-    const clientIds = CLIENTS.map(([last, first, company, phone], i) => {
-      const id = newId()
-      db.prepare('INSERT INTO clients (id, last_name, first_name, company, phone, email, created_at) VALUES (?,?,?,?,?,?,?)').run(
-        id, last, first, company, phone, `client${String(i + 1).padStart(2, '0')}@clients.example.com`, now,
-      )
-      return id
-    })
+function seedPeople(ctx: SeedContext, rounds: number) {
+  const { db, now } = ctx
+  const hash = bcrypt.hashSync(DEMO_PASSWORD, rounds)
+  const insert = db.prepare('INSERT INTO users (id, email, password_hash, first_name, last_name, role, field_subtype, created_at) VALUES (?,?,?,?,?,?,?,?)')
+  for (const a of DEMO_ACCOUNTS) {
+    const id = newId()
+    ctx.users.set(a.role + (a.fieldSubtype ?? ''), id)
+    insert.run(id, a.email, hash, a.firstName, a.lastName, a.role, a.fieldSubtype ?? null, now)
+    if (a.role === 'maitre_hotel') ctx.staff.maitre_hotel.push(id)
+    if (a.fieldSubtype) ctx.staff[a.fieldSubtype].push(id)
+  }
+  for (const p of extraPeople()) {
+    const id = newId()
+    insert.run(id, p.email, hash, p.first, p.last, p.role, p.subtype, now)
+    if (p.role === 'maitre_hotel') ctx.staff.maitre_hotel.push(id)
+    else ctx.staff[p.subtype as 'serveur'].push(id)
+  }
+}
 
-    const products = new Map<string, { id: string; price: number; min: number }>()
-    for (const [name, category, unit, sale, min] of PRODUCTS) {
-      const id = newId()
-      db.prepare('INSERT INTO products (id, name, category, unit, created_at) VALUES (?,?,?,?,?)').run(id, name, category, unit, now)
-      db.prepare('INSERT INTO product_prices (product_id, sale_price_cents, min_price_cents) VALUES (?,?,?)').run(id, cents(sale), cents(min))
-      products.set(name, { id, price: sale, min })
-    }
+function seedCatalogue(ctx: SeedContext) {
+  const { db, now } = ctx
+  ctx.clients = CLIENTS.map(([last, first, company, phone], i) => {
+    const id = newId()
+    db.prepare('INSERT INTO clients (id, last_name, first_name, company, phone, email, created_at) VALUES (?,?,?,?,?,?,?)').run(
+      id, last, first, company, phone, `client${String(i + 1).padStart(2, '0')}@clients.example.com`, now,
+    )
+    return id
+  })
+  for (const [name, category, unit, sale, min] of PRODUCTS) {
+    const id = newId()
+    db.prepare('INSERT INTO products (id, name, category, unit, created_at) VALUES (?,?,?,?,?)').run(id, name, category, unit, now)
+    db.prepare('INSERT INTO product_prices (product_id, sale_price_cents, min_price_cents) VALUES (?,?,?)').run(id, cents(sale), cents(min))
+    ctx.products.set(name, { id, price: sale, min, category, unit })
+  }
+  for (const [name, plate, kind] of VEHICLES) {
+    const id = newId()
+    db.prepare('INSERT INTO vehicles (id, name, plate, kind) VALUES (?,?,?,?)').run(id, name, plate, kind)
+    ctx.vehicles.push(id)
+  }
+  for (const [name, kind, unit, stock] of CRITICAL_ITEMS) {
+    const id = newId()
+    db.prepare('INSERT INTO critical_items (id, name, kind, unit, stock_quantity) VALUES (?,?,?,?,?)').run(id, name, kind, unit, stock)
+    ctx.items.set(name, id)
+  }
+}
 
-    const commercialId = userIds.get('commercial')!
-    const today = todayIso()
-    for (const s of EVENTS) {
-      const { id } = insertEvent(
-        db,
-        {
-          client_id: s.client === null ? null : clientIds[s.client],
-          event_date: s.offset === null ? null : addDays(today, s.offset),
-          start_time: s.start ?? null,
-          end_time: s.end ?? null,
-          location: s.location,
-          guest_count: s.guests,
-          service_type: s.type,
-          notes: s.notes ?? null,
-        },
-        s.status,
-        commercialId,
-      )
-      for (const [i, [name, qty, price, override]] of (s.lines ?? []).entries()) {
-        const p = products.get(name)!
-        const lineId = newId()
-        const unitCents = cents(price ?? p.price)
-        db.prepare('INSERT INTO quote_lines (id, event_id, product_id, label, quantity, position, created_at) VALUES (?,?,?,?,?,?,?)').run(lineId, id, p.id, name, qty, i, now)
-        db.prepare('INSERT INTO quote_line_prices (quote_line_id, unit_price_cents) VALUES (?,?)').run(lineId, unitCents)
-        if (override === 'accordee') {
-          db.prepare(
-            "INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, requested_by, requested_at, approved_by, approved_at, reason) VALUES (?,?,?,'accordee',?,?,?,?,?,?,?)",
-          ).run(newId(), id, lineId, unitCents, cents(p.min), commercialId, now, userIds.get('admin_ceo')!, now, 'Client fidèle depuis 10 ans, volume important : marge réduite acceptée.')
-        } else if (override === 'demandee') {
-          db.prepare("INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, requested_by, requested_at) VALUES (?,?,?,'demandee',?,?,?,?)").run(newId(), id, lineId, unitCents, cents(p.min), commercialId, now)
-        }
+function seedEvents(ctx: SeedContext) {
+  const { db, now, today } = ctx
+  const commercialId = ctx.users.get('commercial')!
+  const adminId = ctx.users.get('admin_ceo')!
+  const sat = (() => {
+    let n = 1
+    while (weekdayIndex(addDays(today, n)) !== 5) n++
+    return n
+  })()
+  for (const s of buildEvents(sat)) {
+    const { id } = insertEvent(
+      db,
+      {
+        client_id: s.client === null ? null : ctx.clients[s.client],
+        event_date: s.offset === null ? null : addDays(today, s.offset),
+        start_time: s.start ?? null,
+        end_time: s.end ?? null,
+        location: s.location,
+        guest_count: s.guests,
+        service_type: s.type,
+        notes: s.notes ?? null,
+      },
+      s.status,
+      commercialId,
+    )
+    ctx.events.set(s.key, { id, date: s.offset === null ? null : addDays(today, s.offset), guests: s.guests, status: s.status, seed: s })
+    for (const [i, [name, qty, price, override]] of (s.lines ?? []).entries()) {
+      const p = ctx.products.get(name)!
+      const lineId = newId()
+      const unitCents = cents(price ?? p.price)
+      db.prepare('INSERT INTO quote_lines (id, event_id, product_id, label, quantity, position, created_at) VALUES (?,?,?,?,?,?,?)').run(lineId, id, p.id, name, qty ?? s.guests, i, now)
+      db.prepare('INSERT INTO quote_line_prices (quote_line_id, unit_price_cents) VALUES (?,?)').run(lineId, unitCents)
+      if (override === 'accordee') {
+        db.prepare(
+          "INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, requested_by, requested_at, approved_by, approved_at, reason) VALUES (?,?,?,'accordee',?,?,?,?,?,?,?)",
+        ).run(newId(), id, lineId, unitCents, cents(p.min), commercialId, now, adminId, now, 'Client fidèle depuis 10 ans, volume important : marge réduite acceptée.')
+      } else if (override === 'demandee') {
+        db.prepare("INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, requested_by, requested_at) VALUES (?,?,?,'demandee',?,?,?,?)").run(newId(), id, lineId, unitCents, cents(p.min), commercialId, now)
       }
     }
-  })()
+    // US4A : besoins proposés par la règle pour tous les dossiers qui ont un devis ou plus.
+    if (s.status !== 'demande' && s.guests) {
+      const n = suggestNeeds(s.guests, s.type)
+      db.prepare('INSERT INTO event_needs (event_id, serveur, cuisinier, chauffeur, vehicule, customized, updated_by, updated_at) VALUES (?,?,?,?,?,0,?,?)').run(id, n.serveur, n.cuisinier, n.chauffeur, n.vehicule, commercialId, now)
+    }
+    for (const [name, qty] of s.items ?? []) db.prepare('INSERT INTO event_item_needs (event_id, item_id, quantity) VALUES (?,?,?)').run(id, ctx.items.get(name)!, qty)
+    if (s.forced) {
+      db.prepare('INSERT INTO feasibility_overrides (id, event_id, approved_by, justification, shortages, at) VALUES (?,?,?,?,?,?)').run(
+        newId(), id, adminId, s.forced, JSON.stringify(['Stock insuffisant pour « Chafing dishes » : 40 en stock, 45 requis']), now,
+      )
+    }
+  }
+}
+
+// US3 : absences validées fictives (et disponibilités des flexi-jobs), pour que la faisabilité soit démontrable.
+function seedAbsences(ctx: SeedContext) {
+  const { db, now, today } = ctx
+  const rh = ctx.users.get('rh_logistique')!
+  const insert = (userId: string, from: number, to: number, type: string, status: string, comment: string | null, by: string | null = userId) =>
+    db.prepare('INSERT INTO absences (id, user_id, start_date, end_date, type, status, comment, requested_by, created_at, decided_by, decided_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+      newId(), userId, addDays(today, from), addDays(today, to), type, status, comment, by, now, status === 'demandee' ? null : rh, status === 'demandee' ? null : now,
+    )
+  const sat = (() => { let n = 1; while (weekdayIndex(addDays(today, n)) !== 5) n++; return n })()
+  // Absences validées : congé d'un serveur autour de J+1/J+2, indisponibilité d'un cuisinier le samedi chargé.
+  insert(ctx.staff.serveur[2], 1, 2, 'conge', 'validee', 'Congé posé de longue date.')
+  insert(ctx.staff.cuisinier[2], sat, sat, 'indisponibilite', 'validee', 'Rendez-vous médical.')
+  insert(ctx.staff.chauffeur[3], 4, 6, 'conge', 'validee', null)
+  // Flexi-jobs : disponibilités déclarées et validées sur les trois prochaines semaines (sauf un flexi le samedi chargé).
+  const flexis = ctx.staff.flexi_job
+  flexis.forEach((id, i) => {
+    if (i === 3) {
+      insert(id, 0, sat - 1, 'disponibilite', 'validee', 'Disponible en semaine uniquement.')
+      insert(id, sat + 2, 21, 'disponibilite', 'validee', null)
+    } else insert(id, 0, 21, 'disponibilite', 'validee', 'Disponible tous les jours.')
+  })
+  // Une demande en attente (visible par les RH) et une absence refusée, pour la démo de US3.
+  insert(ctx.staff.serveur[4], 9, 11, 'conge', 'demandee', 'Voyage en famille.')
+  insert(ctx.users.get('employe_terrainchauffeur')!, 12, 12, 'indisponibilite', 'demandee', 'Contrôle technique du véhicule personnel.')
 }

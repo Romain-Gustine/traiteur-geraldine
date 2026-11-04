@@ -2,13 +2,15 @@
 // Chaque contrôle renvoie OK ou un motif bloquant en français. Pour ajouter un contrôle (ex. la faisabilité, US4A),
 // on ajoute un élément à ORDER_CHECKS : la fonction validateOrder et la route ne changent pas.
 
-import { formatEuro } from './format'
+import type { FeasibilityReport } from './feasibility'
+import { formatDayMonth, formatEuro } from './format'
 import { isBlockingStatus, linePriceStatus, type PricedLine } from './pricing'
 
-// Ce que les contrôles peuvent lire. US4A ajoutera ici ce dont la faisabilité a besoin (date, personnes, absences…).
+// Ce que les contrôles peuvent lire. `feasibility` est calculé par le serveur (src/domain/feasibility.ts) ; absent = pas de contrôle.
 export type OrderContext = {
   event: { startTime: string | null; endTime: string | null }
   lines: readonly PricedLine[]
+  feasibility?: FeasibilityReport
 }
 
 export type CheckResult = { ok: true } | { ok: false; reason: string; details?: string[] }
@@ -51,16 +53,36 @@ export const checkMinimumPrices: OrderCheck = {
   },
 }
 
-// Liste des contrôles, dans l'ordre d'affichage. US4A y ajoutera la faisabilité.
-export const ORDER_CHECKS: readonly OrderCheck[] = [checkQuoteNotEmpty, checkHoursFilled, checkMinimumPrices]
+// US4A : personnel disponible, véhicules et stock critique à la date (autres dossiers du jour cumulés).
+// Seul contrôle que le CEO peut forcer (ID exporté dans WAIVABLE_CHECKS) : jamais les prix, les horaires ni le devis vide.
+export const FEASIBILITY_CHECK_ID = 'faisabilite'
+export const checkFeasibility: OrderCheck = {
+  id: FEASIBILITY_CHECK_ID,
+  us: 'US4A',
+  run: ({ feasibility }) => {
+    if (!feasibility || feasibility.shortages.length === 0) return { ok: true }
+    const n = feasibility.shortages.length
+    return {
+      ok: false,
+      reason: n === 1 ? feasibility.shortages[0].message : `Le terrain ne peut pas assurer cette prestation le ${formatDayMonth(feasibility.date)} (${n} ressources manquantes).`,
+      details: n === 1 ? [] : feasibility.messages,
+    }
+  },
+}
+export const WAIVABLE_CHECKS: readonly string[] = [FEASIBILITY_CHECK_ID]
+
+// Liste des contrôles, dans l'ordre d'affichage. US4A a ajouté la faisabilité sans toucher à la route de validation.
+export const ORDER_CHECKS: readonly OrderCheck[] = [checkQuoteNotEmpty, checkHoursFilled, checkMinimumPrices, checkFeasibility]
 
 export type Blocker = { check: string; reason: string; details: string[] }
 export type OrderValidation = { ok: boolean; blockers: Blocker[] }
 
 // Exécute tous les contrôles (sans s'arrêter au premier échec : l'utilisateur voit tout ce qui bloque d'un coup).
-export function validateOrder(ctx: OrderContext, checks: readonly OrderCheck[] = ORDER_CHECKS): OrderValidation {
+// `waived` : contrôles levés par une décision tracée (US4A : faisabilité seulement, par admin_ceo).
+export function validateOrder(ctx: OrderContext, checks: readonly OrderCheck[] = ORDER_CHECKS, waived: readonly string[] = []): OrderValidation {
   const blockers: Blocker[] = []
   for (const c of checks) {
+    if (waived.includes(c.id) && WAIVABLE_CHECKS.includes(c.id)) continue
     const r = c.run(ctx)
     if (!r.ok) blockers.push({ check: c.id, reason: r.reason, details: r.details ?? [] })
   }

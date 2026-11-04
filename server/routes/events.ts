@@ -1,12 +1,14 @@
 import { Router } from 'express'
 import { checkPrepareQuote } from '../../src/domain/eventRules.ts'
 import { formatEuro } from '../../src/domain/format.ts'
-import { validateOrder, type OrderContext } from '../../src/domain/orderValidation.ts'
+import { RESOURCE_KINDS, sameNeeds, suggestNeeds, type ResourceNeeds } from '../../src/domain/feasibility.ts'
+import { FEASIBILITY_CHECK_ID, validateOrder, type OrderContext } from '../../src/domain/orderValidation.ts'
 import { isBelowMin, isBlockingStatus, linePriceStatus, type PricedLine } from '../../src/domain/pricing.ts'
 import { isValidLine } from '../../src/domain/quote.ts'
 import { SERVICE_TYPES } from '../../src/domain/serviceTypes.ts'
 import { canTransition, isEditableInPhase1 } from '../../src/domain/statuses.ts'
 import { MANAGERS, requireRole } from '../auth.ts'
+import { feasibilityFor, loadItemNeeds, loadNeeds } from '../feasibility.ts'
 import type { Db } from '../db.ts'
 import { newId, nowIso } from '../db.ts'
 import { audit, auditDiff, insertEvent, type EventFields } from '../repo.ts'
@@ -289,28 +291,100 @@ export function eventRoutes(db: Db) {
     res.json(toLine(db.prepare(`${LINE_SQL} WHERE l.id = ?`).get(line.id) as LineRow))
   })
 
+  // ---------- Besoins en ressources (US4A) ----------
+  // Proposés par la règle de src/domain/feasibility.ts (1 serveur / 25, 1 cuisinier / 40, 1 chauffeur et 1 véhicule / 150), modifiables.
+  const needsPayload = (e: EventRow) => {
+    const n = loadNeeds(db, e)
+    const itemNeeds = loadItemNeeds(db, e.id)
+    const items = (db.prepare('SELECT id, name, unit, kind, stock_quantity FROM critical_items ORDER BY kind, name').all() as { id: string; name: string; unit: string; kind: string; stock_quantity: number }[]).map((i) => ({
+      id: i.id, name: i.name, unit: i.unit, kind: i.kind, stock: i.stock_quantity, quantity: itemNeeds[i.id] ?? 0,
+    }))
+    return { needs: n.needs, suggestion: n.suggestion, stored: n.stored, customized: n.customized, items }
+  }
+
+  r.get('/:id/needs', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    res.json(needsPayload(e))
+  })
+
+  r.put('/:id/needs', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    if (e.status !== 'devis' && e.status !== 'commande') return void res.status(409).json({ error: 'Les besoins se modifient tant que le dossier est au statut Devis ou Commandé.' })
+    const body = (req.body ?? {}) as { needs?: Record<string, unknown>; items?: { itemId: string; quantity: number }[] }
+    const next = {} as ResourceNeeds
+    for (const k of RESOURCE_KINDS) {
+      const v = Number(body.needs?.[k])
+      if (!Number.isInteger(v) || v < 0 || v > 200) return void res.status(422).json({ error: 'Les besoins doivent être des nombres entiers entre 0 et 200.' })
+      next[k] = v
+    }
+    const items = (body.items ?? []).filter((i) => Number(i.quantity) > 0)
+    for (const i of items) {
+      if (!db.prepare('SELECT 1 FROM critical_items WHERE id = ?').get(i.itemId)) return void res.status(422).json({ error: 'Cet article critique n’existe pas.' })
+      if (!Number.isFinite(Number(i.quantity))) return void res.status(422).json({ error: 'Indiquez une quantité valide pour chaque article.' })
+    }
+    const before = loadNeeds(db, e)
+    const beforeItems = loadItemNeeds(db, e.id)
+    db.transaction(() => {
+      const customized = sameNeeds(next, suggestNeeds(e.guest_count ?? 1, e.service_type)) ? 0 : 1
+      db.prepare(
+        `INSERT INTO event_needs (event_id, serveur, cuisinier, chauffeur, vehicule, customized, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT (event_id) DO UPDATE SET serveur=excluded.serveur, cuisinier=excluded.cuisinier, chauffeur=excluded.chauffeur, vehicule=excluded.vehicule, customized=excluded.customized, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+      ).run(e.id, next.serveur, next.cuisinier, next.chauffeur, next.vehicule, customized, req.user!.id, nowIso())
+      for (const k of RESOURCE_KINDS) audit(db, 'event_needs', e.id, e.id, `besoin_${k}`, before.needs[k], next[k], req.user!.id)
+      db.prepare('DELETE FROM event_item_needs WHERE event_id = ?').run(e.id)
+      for (const i of items) db.prepare('INSERT INTO event_item_needs (event_id, item_id, quantity) VALUES (?,?,?) ON CONFLICT (event_id, item_id) DO UPDATE SET quantity = excluded.quantity').run(e.id, i.itemId, Number(i.quantity))
+      const names = new Map((db.prepare('SELECT id, name FROM critical_items').all() as { id: string; name: string }[]).map((x) => [x.id, x.name]))
+      for (const id of new Set([...Object.keys(beforeItems), ...items.map((i) => i.itemId)])) {
+        audit(db, 'event_item_needs', e.id, e.id, `article_${names.get(id)}`, beforeItems[id] ?? 0, items.find((i) => i.itemId === id)?.quantity ?? 0, req.user!.id)
+      }
+    })()
+    res.json(needsPayload(find(e.id)!))
+  })
+
+  // Aperçu de faisabilité (vert / orange / rouge + libellé), sans rien modifier.
+  r.get('/:id/feasibility', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    res.json(feasibilityFor(db, e))
+  })
+
   // ---------- Valider la commande (Devis → Commandé) ----------
-  const orderContext = (e: EventRow): OrderContext => ({ event: { startTime: e.start_time, endTime: e.end_time }, lines: linesOf(e.id).map(pricedLine) })
+  const orderContext = (e: EventRow): OrderContext => ({ event: { startTime: e.start_time, endTime: e.end_time }, lines: linesOf(e.id).map(pricedLine), feasibility: feasibilityFor(db, e) ?? undefined })
 
   // Aperçu des contrôles, sans rien modifier : l'écran affiche en permanence ce qui bloque encore.
   r.get('/:id/checks', (req, res) => {
     const e = find(req.params.id)
     if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
-    if (e.status !== 'devis') return void res.json({ ok: true, blockers: [] }) // un dossier déjà commandé n'est jamais rebloqué
-    res.json(validateOrder(orderContext(e)))
+    if (e.status !== 'devis') return void res.json({ ok: true, blockers: [], onlyFeasibility: false })
+    const v = validateOrder(orderContext(e))
+    res.json({ ...v, onlyFeasibility: !v.ok && v.blockers.every((b) => b.check === FEASIBILITY_CHECK_ID) })
   })
 
   // Action unique « Valider la commande » : la liste de contrôles (src/domain/orderValidation.ts) est exécutée ici.
-  // Tant que US4A n'existe pas, une validation réussie passe directement le dossier à « Commandé ».
+  // US4A : tout est disponible → passage automatique à Commandé. Sinon le dossier reste en Devis avec le motif.
+  // Seul admin_ceo peut forcer, avec une justification obligatoire tracée ; le forçage ne lève QUE la faisabilité.
   r.post('/:id/validate', (req, res) => {
     const e = find(req.params.id)
     if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
     if (e.status !== 'devis' || !canTransition('devis', 'commande')) return void res.status(409).json({ error: 'Seul un dossier au statut Devis peut être validé.' })
-    const result = validateOrder(orderContext(e))
-    if (!result.ok) return void res.status(422).json({ error: 'La commande ne peut pas être validée pour le moment.', ...result })
+    const force = req.body?.forceFeasibility === true
+    const justification = str(req.body?.justification)
+    if (force && req.user!.role !== 'admin_ceo') return void res.status(403).json({ error: 'Seul l’administrateur (CEO) peut forcer la validation.' })
+    if (force && !justification) return void res.status(422).json({ error: 'Indiquez la justification du forçage : elle sera conservée dans l’historique.' })
+    if (force && justification!.length > 500) return void res.status(422).json({ error: 'La justification est trop longue (500 caractères au maximum).' })
+    const ctx = orderContext(e)
+    const result = validateOrder(ctx, undefined, force ? [FEASIBILITY_CHECK_ID] : [])
+    if (!result.ok) return void res.status(422).json({ error: 'La commande ne peut pas être validée pour le moment.', ...result, onlyFeasibility: result.blockers.every((b) => b.check === FEASIBILITY_CHECK_ID) })
     db.transaction(() => {
       db.prepare('UPDATE events SET status = ?, updated_at = ? WHERE id = ?').run('commande', nowIso(), e.id)
       audit(db, 'events', e.id, e.id, 'status', 'devis', 'commande', req.user!.id)
+      // Le forçage n'est tracé que s'il a réellement levé un manque constaté.
+      if (force && ctx.feasibility && ctx.feasibility.shortages.length > 0) {
+        db.prepare('INSERT INTO feasibility_overrides (id, event_id, approved_by, justification, shortages, at) VALUES (?,?,?,?,?,?)').run(newId(), e.id, req.user!.id, justification, JSON.stringify(ctx.feasibility.messages), nowIso())
+        audit(db, 'feasibility_overrides', e.id, e.id, 'forcage_faisabilite', null, `${ctx.feasibility.messages.join(' ; ')} — justification : ${justification}`, req.user!.id)
+      }
     })()
     res.json(toEvent(find(e.id)!))
   })

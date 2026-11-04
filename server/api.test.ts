@@ -53,7 +53,7 @@ describe('authentification', () => {
   })
   it('les mots de passe sont hachés en base (bcrypt)', () => {
     const rows = db.prepare('SELECT password_hash FROM users').all() as { password_hash: string }[]
-    expect(rows.length).toBe(DEMO_ACCOUNTS.length)
+    expect(rows.length).toBeGreaterThanOrEqual(DEMO_ACCOUNTS.length) // comptes de démonstration + personnel fictif du seed
     for (const r of rows) {
       expect(r.password_hash).toMatch(/^\$2[aby]\$/)
       expect(r.password_hash).not.toContain(DEMO_PASSWORD)
@@ -120,7 +120,7 @@ describe('commercial et administrateur', () => {
     const cookie = await loginAs(emailOf(role))
     const list = await call('GET', '/api/events', undefined, cookie)
     expect(list.status).toBe(200)
-    expect(list.body.length).toBe(9)
+    expect(list.body.length).toBe((db.prepare('SELECT COUNT(*) AS n FROM events').get() as { n: number }).n)
     const devis = list.body.find((e: any) => e.status === 'devis')
     const lines = await call('GET', `/api/events/${devis.id}/lines`, undefined, cookie)
     expect(lines.body.length).toBeGreaterThan(0)
@@ -426,7 +426,7 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
       const o = (await call('GET', `/api/events/${ordered.eventId}/lines`, undefined, commercial)).body[0]
       expect(o.priceStatus).toBe('ok')
       expect((await call('GET', `/api/events/${ordered.eventId}`, undefined, commercial)).body.status).toBe('commande')
-      expect((await call('GET', `/api/events/${ordered.eventId}/checks`, undefined, commercial)).body).toEqual({ ok: true, blockers: [] })
+      expect((await call('GET', `/api/events/${ordered.eventId}/checks`, undefined, commercial)).body).toMatchObject({ ok: true, blockers: [] })
       expect((await call('POST', `/api/events/${ordered.eventId}/validate`, {}, commercial)).status).toBe(409)
       expect((await call('GET', `/api/events/${pending.eventId}/lines`, undefined, commercial)).body[0].priceStatus).toBe('below_min')
       expect((await call('POST', `/api/events/${pending.eventId}/validate`, {}, commercial)).status).toBe(422)
