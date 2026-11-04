@@ -5,6 +5,7 @@ import { RequireAuth, RequireModule } from './features/auth/guards'
 import { LoginPage } from './features/auth/LoginPage'
 import { AbsencesHrPage } from './features/absences/AbsencesHrPage'
 import { MyAbsencesPage } from './features/absences/MyAbsencesPage'
+import { ReportsListPage } from './features/reports/ReportsListPage'
 import { InvoicePage } from './features/billing/InvoicePage'
 import { ToInvoicePage } from './features/billing/ToInvoicePage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
@@ -66,6 +67,9 @@ export default function App() {
                 </Route>
                 <Route element={<RequireModule module="absences_rh" />}>
                   <Route path="/absences" element={<AbsencesHrPage />} />
+                </Route>
+                <Route element={<RequireModule module="rapports" />}>
+                  <Route path="/rapports" element={<ReportsListPage />} />
                 </Route>
                 <Route element={<RequireModule module="a_facturer" />}>
                   <Route path="/a-facturer" element={<ToInvoicePage />} />

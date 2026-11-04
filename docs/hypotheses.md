@@ -78,3 +78,11 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | **Flexi-jobs** : même mécanisme, mais ils déclarent des **disponibilités** ; un flexi-job n'est compté en renfort et affectable sans conflit que les jours couverts par une disponibilité validée. | Un flexi-job est-il disponible par défaut, ou seulement quand il l'a déclaré ? |
 | Deux demandes du même type ne peuvent pas se chevaucher pour une même personne (la deuxième est refusée avec un message). | — |
 | Le module ne contient aucune donnée commerciale ni financière (vérifié par test). Tous les rôles ont « Mes absences ». | — |
+
+## US2 — Rapport d'événement
+| Hypothèse | Question à poser au client |
+|---|---|
+| Le maître d'hôtel **affecté** est seul à rédiger le rapport, et seulement quand le dossier est **En cours ou Clôturé**. Champs : déroulement, incidents, remarques du client, écarts constatés (quantités, horaires). Un seul rapport par événement. | Y a-t-il des champs en plus (météo, effectif réel, photos) ? |
+| Brouillon enregistrable, puis « Envoyer le rapport ». **Un rapport envoyé ne se modifie plus** (le déroulement est obligatoire pour l'envoyer). | Faut-il pouvoir corriger un rapport envoyé (avec historique) ? |
+| Une fois envoyé : lisible par commercial, rh_logistique, admin_ceo et facturation (**facturation ajoutée** aux rôles prévus par le backlog, pour la consulter avant d'émettre la facture), qui reçoivent une notification. Le brouillon reste privé. | La cuisine doit-elle aussi lire les rapports (retours sur les plats) ? |
+| Aucune donnée financière dans les rapports (la facturation y accède par la facture ou la liste « Rapports d'événements »). | — |

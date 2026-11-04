@@ -15,6 +15,7 @@ import { emptyForm, formFromEvent, toDraft, toEventInput, type FormState } from 
 import { HistoryPanel } from './HistoryPanel'
 import { ModifyOrderPanel } from './ModifyOrderPanel'
 import { NeedsPanel } from './NeedsPanel'
+import { ReportSection } from '../reports/ReportSection'
 import { QuotePanel } from './QuotePanel'
 import { ValidationPanel } from './ValidationPanel'
 
@@ -213,6 +214,8 @@ export function EventFormPage() {
           )}
         </>
       )}
+
+      {event && (event.status === 'en_cours' || event.status === 'cloture') && <ReportSection eventId={event.id} status={event.status} />}
 
       {event && <HistoryPanel eventId={event.id} refreshKey={historyKey} />}
     </div>

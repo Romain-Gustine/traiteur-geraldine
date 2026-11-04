@@ -139,6 +139,7 @@ export function seed(db: Db, opts: { bcryptRounds?: number } = {}): void {
     seedEvents(ctx)
     seedAbsences(ctx)
     seedAssignments(ctx)
+    seedReports(ctx)
     seedBilling(ctx)
   })()
 }
@@ -312,4 +313,21 @@ function seedBilling(ctx: SeedContext) {
   const wauters = ctx.events.get('cloture_wauters')!
   const row = db.prepare('SELECT id, reference, client_id FROM events WHERE id = ?').get(wauters.id) as { id: string; reference: string; client_id: string | null }
   issueInvoice(db, row, ctx.users.get('facturation')!, addDays(today, -2))
+}
+
+// US2 : rapports de démonstration. Les événements clôturés ont un rapport envoyé par leur maître d'hôtel affecté ;
+// l'événement en cours a un brouillon.
+function seedReports(ctx: SeedContext) {
+  const { db, now } = ctx
+  const author = (eventId: string) => (db.prepare("SELECT user_id FROM assignments WHERE event_id = ? AND role_on_event = 'maitre_hotel'").get(eventId) as { user_id: string }).user_id
+  const add = (key: string, status: 'brouillon' | 'envoye', f: { course: string; incidents?: string; remarks?: string; gaps?: string }) => {
+    const ev = ctx.events.get(key)!
+    db.prepare("INSERT INTO event_reports (id, event_id, author_id, course, incidents, client_remarks, gaps, status, created_at, updated_at, sent_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").run(
+      newId(), ev.id, author(ev.id), f.course, f.incidents ?? null, f.remarks ?? null, f.gaps ?? null, status, now, now, status === 'envoye' ? now : null,
+    )
+  }
+  add('cloture_jambes', 'envoye', { course: 'Installation terminée à 17 h 30. Service du buffet chaud à 19 h 15, dessert à 21 h 45. Tout s’est déroulé sans accroc.', remarks: 'Le client a félicité l’équipe pour la présentation du buffet.', gaps: '58 convives présents au lieu de 60.' })
+  add('cloture_marchal', 'envoye', { course: 'Accueil à 11 h, buffet servi à 12 h 30. Départ du dernier invité vers 16 h 30.', incidents: 'Un chafing dish défectueux remplacé en 10 minutes. Livraison des boissons arrivée avec 20 minutes de retard.', remarks: 'Demande d’un buffet végétarien plus fourni pour la prochaine fois.', gaps: 'Fin à 17 h 30 au lieu de 17 h : une demi-heure de service en plus.' })
+  add('cloture_wauters', 'envoye', { course: 'Cocktail dînatoire sans difficulté, ambiance très agréable.', gaps: 'Aucun écart.' })
+  add('en_cours_fleurus', 'brouillon', { course: 'Première tournée livrée à 12 h 05, seconde à 12 h 40.' })
 }

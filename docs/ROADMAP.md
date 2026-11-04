@@ -15,7 +15,7 @@ Règle : **une user story par session**. Application **100 % locale** : aucun d�
 | 8 | US10 Suivre l’état des événements de la semaine | Fait |
 | 9 | US8 Préparer la facturation | Fait |
 | 10 | US3 Encoder une absence | Fait |
-| 11 | US2 Rédiger un rapport d’événement | À faire |
+| 11 | US2 Rédiger un rapport d’événement | Fait |
 | 12 | US9 Calculer les achats et les préparations | À faire |
 
 > Dépendances du backlog : US4A et US7 s’appuient sur US3 (absences). La table `absences` est créée dès la Phase 3 (US4A) avec des absences validées fictives dans le seed : les contrôles de disponibilité (Phases 3 et 4) fonctionnent donc dès maintenant. La Phase 10 (US3) n’ajoute que l’écran de saisie de l’employé et la validation par les RH.
