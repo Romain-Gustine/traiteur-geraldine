@@ -3,6 +3,7 @@ import { homePath } from './domain/roles'
 import { AuthProvider, useAuth } from './features/auth/AuthContext'
 import { RequireAuth, RequireModule } from './features/auth/guards'
 import { LoginPage } from './features/auth/LoginPage'
+import { DashboardPage } from './features/dashboard/DashboardPage'
 import { AssignmentDetailPage } from './features/assignments/AssignmentDetailPage'
 import { AssignmentsPage } from './features/assignments/AssignmentsPage'
 import { WeekPlanningPage } from './features/assignments/WeekPlanningPage'
@@ -55,6 +56,9 @@ export default function App() {
                   <Route path="/dossiers" element={<EventsListPage />} />
                   <Route path="/dossiers/nouveau" element={<EventFormPage />} />
                   <Route path="/dossiers/:id" element={<EventFormPage />} />
+                </Route>
+                <Route element={<RequireModule module="tableau_de_bord" />}>
+                  <Route path="/tableau-de-bord" element={<DashboardPage />} />
                 </Route>
                 <Route element={<RequireModule module="modifications" />}>
                   <Route path="/modifications" element={<ChangeRequestsPage />} />

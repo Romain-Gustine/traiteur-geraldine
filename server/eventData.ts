@@ -73,3 +73,6 @@ export function menuOf(db: Db, eventId: string): { label: string; quantity: numb
     .prepare('SELECT l.label, l.quantity, p.unit FROM quote_lines l JOIN products p ON p.id = l.product_id WHERE l.event_id = ? ORDER BY l.position, l.created_at')
     .all(eventId) as { label: string; quantity: number; unit: string }[]
 }
+
+// US8 : dossiers clôturés pas encore facturés (la facture est branchée dans la story US8).
+export const toInvoiceCount = (db: Db): number => (db.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'cloture'").get() as { n: number }).n

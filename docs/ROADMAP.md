@@ -12,7 +12,7 @@ Règle : **une user story par session**. Application **100 % locale** : aucun d�
 | 5 | US5 Consulter mon planning du jour | Fait |
 | 6 | US1 Consulter la fiche événement simplifiée | Fait |
 | 7 | US6 Modifier une commande à la dernière minute | Fait |
-| 8 | US10 Suivre l’état des événements de la semaine | À faire |
+| 8 | US10 Suivre l’état des événements de la semaine | Fait |
 | 9 | US8 Préparer la facturation | À faire |
 | 10 | US3 Encoder une absence | À faire |
 | 11 | US2 Rédiger un rapport d’événement | À faire |

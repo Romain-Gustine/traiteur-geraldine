@@ -62,7 +62,7 @@ const INTERNAL: readonly Role[] = ROLES
 const TERRAIN: readonly Role[] = ['employe_terrain', 'maitre_hotel']
 
 export const MODULES: readonly AppModule[] = [
-  { id: 'tableau_de_bord', label: 'Tableau de bord', path: '/tableau-de-bord', roles: ['admin_ceo'], available: false }, // US10
+  { id: 'tableau_de_bord', label: 'Tableau de bord', path: '/tableau-de-bord', roles: ['admin_ceo'], available: true }, // US10
   { id: 'dossiers', label: 'Dossiers', path: '/dossiers', roles: ['admin_ceo', 'commercial'], available: true }, // US12
   { id: 'modifications', label: 'Demandes de modification', path: '/modifications', roles: ['admin_ceo'], available: true }, // US6
   { id: 'affectations', label: 'Affectations', path: '/affectations', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7

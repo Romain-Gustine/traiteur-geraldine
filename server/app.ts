@@ -5,6 +5,7 @@ import { assignmentRoutes } from './routes/assignments.ts'
 import { authRoutes } from './routes/auth.ts'
 import { changeRoutes } from './routes/changes.ts'
 import { clientRoutes } from './routes/clients.ts'
+import { dashboardRoutes } from './routes/dashboard.ts'
 import { eventRoutes } from './routes/events.ts'
 import { notificationRoutes } from './routes/notifications.ts'
 import { planningRoutes } from './routes/planning.ts'
@@ -25,6 +26,7 @@ export function createApp(db: Db) {
   app.use('/api/products', productRoutes(db))
   app.use('/api/pricing', pricingRoutes(db))
   app.use('/api/events', eventRoutes(db))
+  app.use('/api/dashboard', dashboardRoutes(db))
   app.use('/api/changes', changeRoutes(db))
   app.use('/api/assignments', assignmentRoutes(db))
   app.use('/api/sheets', sheetRoutes(db))

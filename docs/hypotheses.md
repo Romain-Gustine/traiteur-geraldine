@@ -47,3 +47,13 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | Prévenus : responsable cuisine et RH (tous les changements, sans prix) ; employés affectés (horaire et lieu seulement). Les prix ne figurent jamais dans une notification. | Le commercial doit-il aussi être prévenu quand le CEO modifie un de ses dossiers ? |
 | Un dépassement de ressources après modification **ne bloque pas** : un message explicatif s'affiche sur la fiche du dossier et le tableau de bord le signale. Les besoins en ressources suivent le nombre de personnes tant que personne ne les a modifiés à la main. | — |
 | Un manque de ressources déjà accepté par un forçage ne bloque pas la validation d'un autre dossier du même jour qui n'utilise pas cette ressource. | — |
+
+## US10 — Tableau de bord de la semaine
+| Hypothèse | Question à poser au client |
+|---|---|
+| Personnel et véhicules : **vert** si le besoin est couvert ; **« À compléter »** (neutre) si incomplet à plus de J-3 ; **orange** si incomplet à J-3 ou J-2 ; **rouge** si incomplet à J-1, le jour J ou après. Seuils isolés dans `src/domain/indicators.ts`. | Quels seuils de couleur le CEO juge-t-il pertinents ? Les week-ends doivent-ils avoir des seuils plus larges (J-5) ? |
+| « Personnel » = serveurs, cuisiniers et chauffeurs affectés par rapport au besoin ; « Véhicules » = véhicules affectés par rapport au besoin. Le maître d'hôtel n'entre pas dans le calcul. | — |
+| Stock : rouge pour un événement si un article critique **dont il a besoin** manque pour la journée (tous les dossiers du jour cumulés), vert sinon. | Le stock doit-il être rouge pour tous les événements du jour dès qu'un article manque ? |
+| Un devis affiche « Pas encore commandé » et un événement clôturé « Événement terminé » (indicateurs neutres). Les demandes (statut Demande) n'apparaissent pas. | — |
+| KPI : événements de la semaine, couverts totaux, % d'événements Commandé ou En cours entièrement staffés (personnel et véhicules), devis en attente et dossiers à facturer (tous, pas seulement la semaine), dérogations et demandes de modification en attente. | Quels autres indicateurs le CEO attend-il ? |
+| Le seed place le week-end chargé (7 événements) au prochain samedi et dimanche, et des événements incomplets à J-1, J-2 et J-3 : les couleurs dépendent du jour où l'on consulte. | — |
