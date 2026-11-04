@@ -1,6 +1,6 @@
 # Feuille de route
 
-Règle : **une user story par session**. À la fin de chaque phase, on s’arrête, on liste les tests manuels, et on valide avant la suivante.
+Règle : **une user story par session**. Application **100 % locale** : aucun déploiement, aucun compte externe. À la fin de chaque phase, on s’arrête, on liste les tests manuels, et on valide avant la suivante.
 
 | Phase | Contenu | État |
 |---|---|---|
@@ -18,10 +18,10 @@ Règle : **une user story par session**. À la fin de chaque phase, on s’arrê
 | 11 | US2 Rédiger un rapport d’événement | À faire |
 | 12 | US9 Calculer les achats et les préparations | À faire |
 
-> Dépendances du backlog : US4A s’appuie sur US3 et US7 s’appuie sur US3 (absences). L’ordre demandé construit d’abord les contrôles, puis les affectations ; en Phase 3 et 4 la disponibilité du personnel est donc vérifiée sur les seules affectations existantes, et les absences (US3, Phase 10) viendront s’y brancher.
+> Dépendances du backlog : US4A et US7 s’appuient sur US3 (absences). La table `absences` est créée dès la Phase 3 (US4A) avec des absences validées fictives dans le seed : les contrôles de disponibilité (Phases 3 et 4) fonctionnent donc dès maintenant. La Phase 10 (US3) n’ajoute que l’écran de saisie de l’employé et la validation par les RH.
 
 ## Phase 2 — US4B Contrôler le prix et la marge
-- **Dépend de** : US12. **Tables à ajouter** : `price_overrides` (dérogations tracées). Élargir la RLS pour que `responsable_cuisine` modifie `product_prices.min_price`.
+- **Dépend de** : US12. **Tables à ajouter** : `price_overrides` (dérogations tracées). Ajouter une route de l'API (admin_ceo et responsable_cuisine) pour modifier `product_prices.min_price`.
 - **Critères d’acceptation** :
   - Associer à chaque produit un prix minimum, défini par le CEO ou la cuisine.
   - Bloquer la validation d’un devis contenant une ligne sous ce minimum.
@@ -29,7 +29,8 @@ Règle : **une user story par session**. À la fin de chaque phase, on s’arrê
 - **À clarifier** : qui fixe le prix minimum, et à quel niveau (produit, formule, menu) ?
 
 ## Phase 3 — US4A Contrôler la faisabilité avant de valider un devis
-- **Dépend de** : US12 (et US3, voir note). **Tables à ajouter** : `feasibility_overrides`, `ingredients` / `stock_levels` (articles critiques, version minimale), éventuellement `vehicles`.
+- **Dépend de** : US12 (et US3, voir note). **Tables à ajouter** : **`absences`** (créée dès cette phase), `feasibility_overrides`, `ingredients` / `stock_levels` (articles critiques, version minimale), éventuellement `vehicles`.
+- **Seed** : ajouter des **absences validées fictives** (statut « validée ») pour que le contrôle de disponibilité du personnel soit démontrable sans l'écran US3. US3 ajoutera plus tard l'écran de saisie et la validation par les RH.
 - **Critères** :
   - À la validation, vérifier la disponibilité du personnel à la date (absences validées comprises) et le stock des articles critiques.
   - Si une ressource manque, laisser le statut « Devis » et afficher un message qui explique pourquoi.
@@ -38,7 +39,7 @@ Règle : **une user story par session**. À la fin de chaque phase, on s’arrê
 - **À clarifier** : qui peut forcer la validation, et quelles ressources sont « critiques » ?
 
 ## Phase 4 — US7 Affecter le personnel et les véhicules une seule fois
-- **Dépend de** : US12, US3. **Tables à ajouter** : `vehicles`, `assignments`.
+- **Dépend de** : US12, US3. **Tables à ajouter** : `vehicles`, `assignments` (`absences` existe déjà depuis la Phase 3).
 - **Critères** :
   - L’affectation apparaît sur la fiche événement et dans le planning de la personne (US1, US5).
   - Signaler un conflit si la personne ou le véhicule est déjà affecté, ou si la personne est absente.
@@ -54,7 +55,7 @@ Règle : **une user story par session**. À la fin de chaque phase, on s’arrê
   - Aucune donnée financière.
 
 ## Phase 6 — US1 Consulter la fiche événement simplifiée
-- **Dépend de** : US7. **Tables** : aucune nouvelle ; politique RLS de lecture de `events` / `quote_lines` (sans prix) pour le maître d’hôtel.
+- **Dépend de** : US7. **Tables** : aucune nouvelle ; route API de lecture de `events` / `quote_lines` (sans aucun prix) pour le maître d’hôtel.
 - **Critères** :
   - Date, lieu, horaires, menu résumé, nombre de personnes et personnel affecté.
   - Accessible en 2 clics maximum depuis l’accueil, y compris sur mobile.
@@ -82,7 +83,7 @@ Règle : **une user story par session**. À la fin de chaque phase, on s’arrê
 - **À clarifier** : seuils de couleur.
 
 ## Phase 9 — US8 Préparer la facturation en fin d’événement
-- **Dépend de** : US6, US2. **Tables à ajouter** : `invoices`, `invoice_lines`. RLS : lecture des prix pour `facturation`.
+- **Dépend de** : US6, US2. **Tables à ajouter** : `invoices`, `invoice_lines`. API : lecture des prix pour `facturation`.
 - **Critères** :
   - Tout événement « Clôturé » apparaît dans « à facturer ».
   - Quantités et prix finaux repris sans ressaisie.
@@ -92,7 +93,7 @@ Règle : **une user story par session**. À la fin de chaque phase, on s’arrê
 - **À clarifier** : Winbooks reste-t-il l’outil, et sous quel format ?
 
 ## Phase 10 — US3 Encoder une absence (Should)
-- **Tables à ajouter** : `absences`.
+- **Tables à ajouter** : aucune (`absences` existe depuis la Phase 3) ; ajout de l'écran de saisie et de la validation par les RH.
 - **Critères** :
   - Créer une demande avec date de début et de fin.
   - Visible par les RH, qui valident ou refusent ; seules les absences validées bloquent les affectations.

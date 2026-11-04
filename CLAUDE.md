@@ -4,37 +4,39 @@ Prototype d’application web pour Traiteur Géraldine, entreprise familiale bel
 
 Sources : `docs/User stories (1).docx` (backlog), `docs/ROADMAP.md` (phases), `docs/data-model.md` (modèle de données et hypothèses).
 
-## Règle de travail
-**Une user story par session.** Implémenter uniquement la phase demandée, puis **s’arrêter** et fournir : résumé, commandes de lancement, checklist de test manuel, hypothèses et questions ouvertes. Ne pas commencer la phase suivante.
+## Règles de travail
+- **Local uniquement, pas de déploiement.** Tout tourne sur la machine de l’utilisateur, sans clé, sans compte externe et sans action manuelle. Ne jamais proposer ni préparer de service hébergé (Supabase, Netlify, etc.) et ne pas toucher à `netlify.toml` : l’utilisateur s’occupera de la publication lui-même, plus tard.
+- **Une user story par session.** Implémenter uniquement la phase demandée, puis **s’arrêter** et fournir : commande de lancement, adresse, comptes de démo, checklist de test manuel, questions ouvertes. Ne pas commencer la phase suivante.
+- Tester soi-même avant de rendre la main : lancer l’application, passer par l’API réelle, lancer Vitest.
 
 ## Stack
-Vite + React + TypeScript + Tailwind CSS (v4) + React Router. Supabase (PostgreSQL + Auth). Tests : Vitest. Déploiement futur : Netlify (`netlify.toml`, redirection SPA). Navigateur uniquement, responsive (PC + smartphone), pas de PWA.
+Front : Vite + React + TypeScript + Tailwind CSS (v4) + React Router. Back : serveur Node (Express) dans `server/` + base **SQLite** locale (`better-sqlite3`, fichier `data/traiteur.db` ignoré par git). Tests : Vitest.
 
-Commandes : `npm run dev`, `npm test`, `npm run build`, `npm run seed`.
+Commandes : `npm run dev` (API + front, crée et remplit la base au premier lancement), `npm run reset` (repart de zéro ; arrêter `npm run dev` avant), `npm test`, `npm run build`.
+Adresses : front http://localhost:5173, API http://127.0.0.1:3001 (le front relaie `/api` via Vite).
 
 ## Architecture
-- `src/domain/` : règles métier **pures** (sans React ni Supabase), testées. Chaque fonction cite sa US en commentaire (`// US12-2`). Statuts isolés dans `statuses.ts`.
-- `src/data/` : accès Supabase, un fichier par entité (snake_case base → camelCase code).
-- `src/features/<module>/` : écrans par module.
-- `src/ui/` : design system (Button, Input/Select/Textarea, Card, Badge/StatusBadge, Table, EmptyState, Toast, ConfirmModal).
-- `supabase/migrations/` : migrations SQL versionnées (jamais modifier une migration déjà appliquée : en ajouter une).
-- `scripts/seed.ts` : seed idempotent (service_role, Node uniquement).
-- Composants courts, pas de dépendance superflue.
+- `src/domain/` : règles métier **pures** (sans React ni accès base/réseau), testées. Chaque fonction cite sa US en commentaire (`// US12-2`). Statuts isolés dans `statuses.ts`. Ces règles sont aussi importées par le serveur (une seule source de vérité).
+- `src/data/` : seule couche qui appelle l’API (`http.ts` + un fichier par entité). Pour changer de serveur ou de base, on ne touche que cette couche et `server/db.ts`.
+- `src/features/<module>/` : écrans par module. `src/ui/` : design system.
+- `server/` : API (`app.ts`, `routes/`), authentification et droits (`auth.ts`), référence et historique (`repo.ts`), schéma SQL portable (`schema.sql`), accès base (`db.ts`, seul fichier lié à SQLite), données fictives (`seed.ts`), tests d’API (`api.test.ts`).
+- Composants courts, pas de dépendance superflue. Le schéma évolue dans `server/schema.sql` (pas de migrations en dehors de ça tant que tout est local ; `npm run reset` recrée la base).
 
 ## Sécurité (non négociable)
-- RLS activée sur **toutes** les tables.
-- Les données financières (prix, montants, marges) ne sont **jamais** lisibles par les rôles terrain, y compris via l’API : elles vivent dans des tables séparées (`product_prices`, `quote_line_prices`, futures tables de facturation) protégées par RLS. Masquer dans l’interface ne suffit pas.
-- Secrets : `.env.local` (ignoré par git) + `.env.example`. La clé `service_role` n’est utilisée que par `scripts/seed.ts`, jamais dans le code client (pas de préfixe `VITE_`). Ne jamais demander les clés dans le chat.
-- Données exclusivement fictives.
-- Le bloc « Comptes de démonstration » n’existe qu’en `import.meta.env.DEV`.
-- Référence EV-AAAA-NNNN et historique (`audit_log`) gérés par la base (triggers), pas par le code client.
+- **Chaque route de l’API vérifie la session et le rôle côté serveur** (`requireRole`). Masquer dans l’interface ne suffit jamais.
+- Les prix, montants et marges ne sont **jamais renvoyés** aux rôles non autorisés, même en appelant l’API directement : tables séparées (`product_prices`, `quote_line_prices`) et lecture conditionnée au rôle. Tout nouvel endpoint qui touche à l’argent doit avoir un test dans `server/api.test.ts` prouvant qu’un rôle terrain n’en reçoit rien.
+- Authentification : mots de passe hachés (bcrypt), session par cookie `httpOnly` + `SameSite=Lax`, contrôle d’origine sur les requêtes qui modifient des données, blocage temporaire après échecs répétés.
+- La référence EV-AAAA-NNNN et l’historique (`audit_log`) sont gérés par le serveur dans la même transaction que la modification, jamais par le navigateur.
+- Données exclusivement fictives. Le bloc « Comptes de démonstration » n’existe qu’en `import.meta.env.DEV`.
+- Le serveur n’écoute que sur 127.0.0.1.
 
 ## Rôles
-admin_ceo, commercial, rh_logistique, responsable_cuisine, maitre_hotel, employe_terrain (chauffeur, cuisinier, serveur, flexi_job), facturation. Profil dans `profiles` lié à `auth.users`. Navigation et routes filtrées par rôle (`src/domain/roles.ts`) ; les règles réelles sont dans la RLS.
+admin_ceo, commercial, rh_logistique, responsable_cuisine, maitre_hotel, employe_terrain (chauffeur, cuisinier, serveur, flexi_job), facturation. Table `users` (rôle inclus). Navigation et routes du front filtrées par rôle (`src/domain/roles.ts`) ; les règles réelles sont dans l’API.
 
 ## Design system
 - Tout est en variables CSS dans `src/index.css` (couleurs, polices, rayons, espacements), branchées sur Tailwind : changer la palette = un seul endroit.
-- Ivoire `#FAF8F4`, surfaces blanches, texte `#2B2A28`, secondaire `#6F6A63`, bordures `#E7E2DA`. Une seule couleur d’accent (bouton principal, lien actif, focus). Doré `#B8975A` pour filets et détails, jamais du texte. Statuts sobres, toujours avec un libellé et une icône.
+- Ivoire `#FAF8F4`, surfaces blanches, texte principal `#332821`, secondaire `#6B6058`, bordures `#E7E2DA`. **Une seule couleur d’accent** : taupe `#7F6351` (survol `#664F41`, fond actif clair `#F2EFEE`), pour le bouton principal, le lien actif et le focus. Filets décoratifs : taupe clair `#C5B9B1` dérivé de l’accent (plus de doré). Statuts sobres, toujours avec un libellé et une icône.
+- Contrastes WCAG AA vérifiés (tableau dans `/styleguide`) : à revérifier à chaque changement de couleur.
 - Cormorant Garamond (titres, 500-600), Jost (interface, 400 ; 300 seulement au-delà de 20 px). Corps 16 px, 17 px sur mobile.
 - Coins 8 px, ombres très légères, pas de dégradés, pas d’émojis, icônes lucide-react avec libellé.
 

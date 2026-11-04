@@ -1,11 +1,13 @@
 # Modèle de données cible
 
 Couvre toutes les Must (US12, US4A, US4B, US6, US7, US5, US1, US10, US8) et les Should (US2, US3, US9).
-**Créé en base aujourd’hui (Phases 0 et 1)** : `profiles`, `clients`, `products`, `product_prices`, `events`, `quote_lines`, `quote_line_prices`, `audit_log`, `reference_counters`. Les autres tables sont décrites ici et seront ajoutées par migration, phase par phase.
+Base **SQLite locale** (`data/traiteur.db`, ignorée par git) accessible uniquement par l'API Node (`server/`). Schéma dans `server/schema.sql`, volontairement en SQL portable (identifiants texte, dates ISO en texte, montants en centimes entiers) pour pouvoir brancher une base hébergée plus tard : seul `server/db.ts` est à adapter.
+
+**Créé aujourd’hui (Phases 0 et 1)** : `users`, `sessions`, `clients`, `products`, `product_prices`, `events`, `quote_lines`, `quote_line_prices`, `audit_log`, `reference_counters`. Les autres tables sont décrites ici et seront ajoutées dans `server/schema.sql`, phase par phase (**`absences` dès la Phase 3 / US4A**, avec absences validées fictives dans le seed).
 
 ```mermaid
 erDiagram
-  profiles ||--o{ events : "crée"
+  users ||--o{ events : "crée"
   clients ||--o{ events : "demande"
   events ||--o{ quote_lines : "contient (un seul devis)"
   products ||--o{ quote_lines : "référencé"
@@ -15,11 +17,11 @@ erDiagram
   events ||--o{ price_overrides : "dérogation prix (US4B)"
   events ||--o{ feasibility_overrides : "forçage faisabilité (US4A)"
   events ||--o{ assignments : "affectations (US7)"
-  profiles ||--o{ assignments : "personnel"
+  users ||--o{ assignments : "personnel"
   vehicles ||--o{ assignments : "véhicule"
-  profiles ||--o{ absences : "demande (US3)"
+  users ||--o{ absences : "demande (US3)"
   events ||--o{ change_notifications : "alertes (US6)"
-  profiles ||--o{ change_notifications : "destinataire"
+  users ||--o{ change_notifications : "destinataire"
   events ||--o| event_reports : "rapport (US2)"
   events ||--o| invoices : "facturation (US8)"
   invoices ||--o{ invoice_lines : "lignes finales"
@@ -29,11 +31,12 @@ erDiagram
   ingredients ||--o{ purchase_order_lines : "achat"
   purchase_orders ||--o{ purchase_order_lines : "contient"
 
-  profiles { uuid id PK "= auth.users.id" text first_name text last_name user_role role field_subtype field_subtype }
+  users { text id PK text email UK text password_hash "bcrypt" text first_name text last_name text role text field_subtype }
+  sessions { text token_hash PK text user_id FK text expires_at }
   clients { uuid id PK text last_name text first_name text company text phone text email }
   products { uuid id PK text name text category text unit bool active }
   product_prices { uuid product_id PK numeric sale_price numeric min_price }
-  events { uuid id PK text reference UK "EV-AAAA-NNNN" event_status status uuid client_id FK date event_date time start_time time end_time text location int guest_count service_type service_type text notes }
+  events { uuid id PK text reference UK "EV-AAAA-NNNN" text status uuid client_id FK date event_date time start_time time end_time text location int guest_count text service_type text notes }
   quote_lines { uuid id PK uuid event_id FK uuid product_id FK text label numeric quantity int position }
   quote_line_prices { uuid quote_line_id PK numeric unit_price }
   audit_log { bigint id PK text table_name uuid record_id uuid event_id text field text old_value text new_value uuid changed_by timestamptz changed_at }
@@ -57,32 +60,34 @@ erDiagram
 
 | Besoin | Choix |
 |---|---|
-| Prix et quantités de lignes (US12, US4B, US6, US8) | Quantité dans `quote_lines` (lisible par le terrain pour le menu résumé, US1) ; **prix dans `quote_line_prices`**, table séparée protégée par RLS. Idem `product_prices`. |
-| Données financières invisibles au terrain, même via l’API (US5, US1, US3) | Séparation en tables + RLS (`has_finance_access()` : admin_ceo, commercial, facturation). Pas seulement un masquage d’interface. |
+| Prix et quantités de lignes (US12, US4B, US6, US8) | Quantité dans `quote_lines` (lisible par le terrain pour le menu résumé, US1) ; **prix dans `quote_line_prices`**, table séparée, jamais renvoyée aux rôles non autorisés. Idem `product_prices`. |
+| Données financières invisibles au terrain, même via l’API (US5, US1, US3) | Séparation en tables (`product_prices`, `quote_line_prices`) **et contrôle côté serveur** : chaque route de l’API vérifie le rôle (`server/auth.ts` : `requireRole`, listes `MANAGERS` et `FINANCE`). Pour le catalogue, le prix n’est même pas lu en base pour un rôle non autorisé. Pas seulement un masquage d’interface. |
 | Horaires à un seul endroit (US6-6) | `events.start_time` / `end_time` uniquement. Devis, planning et fiche les lisent ; aucune copie ailleurs. |
-| Historique de qui a modifié quoi (US6, US4A, US4B) | `audit_log` alimenté par triggers Postgres sur `events`, `quote_lines`, `quote_line_prices` : un enregistrement par champ modifié (ancienne valeur, nouvelle valeur, auteur, date). Lisible par admin_ceo et commercial seulement. |
-| Référence unique (US12) | Attribuée par la base : `reference_counters` (un compteur par année) + trigger `BEFORE INSERT`, contrainte `UNIQUE`. Le code client ne la génère jamais. |
+| Historique de qui a modifié quoi (US6, US4A, US4B) | `audit_log` alimenté par le serveur (`server/repo.ts`), dans la même transaction que la modification, pour `events`, `quote_lines`, `quote_line_prices` : un enregistrement par champ modifié (ancienne valeur, nouvelle valeur, auteur, date). Route lisible par admin_ceo et commercial seulement. |
+| Référence unique (US12) | Attribuée par le serveur dans la transaction de création : `reference_counters` (un compteur par année) + contrainte `UNIQUE`. Le navigateur ne la génère jamais ; une référence envoyée par lui est ignorée. |
 | Brouillon incomplet (US12-2) | Colonnes facultatives ; une contrainte `CHECK` empêche tout statut au-delà de « demande » si client, date, lieu, nombre de personnes ou type manquent (US12-3). |
 | Statuts (US12, US4A, US10) | Enum `event_status` ; règles de transition dans `src/domain/statuses.ts`. |
 | Flexi-jobs (US7, US3) | Profils comme les autres, `field_subtype = 'flexi_job'`. Leurs disponibilités passent par `absences`. |
 | Dérogations tracées (US4A, US4B) | Tables `feasibility_overrides` et `price_overrides` (qui, motif, quand). |
 
-## Rôles et accès aux données (état Phases 0-1)
+## Rôles et accès aux données (état Phases 0-1, appliqués par l’API)
 
 | Table | admin_ceo | commercial | facturation | autres rôles |
 |---|---|---|---|---|
-| profiles | tous | le sien | le sien | le sien |
+| users / sessions | interne (connexion) | interne | interne | interne |
 | clients, events, quote_lines | lecture/écriture | lecture/écriture | — | — |
-| quote_line_prices | lecture/écriture | lecture/écriture | — (Phase 9 : lecture) | — |
-| product_prices | lecture/écriture | lecture | lecture | — |
-| products (sans prix) | lecture/écriture | lecture | lecture | lecture |
+| quote_line_prices (via les routes de lignes de devis) | lecture/écriture | lecture/écriture | — (Phase 9 : lecture) | — |
+| product_prices (champ `salePrice` du catalogue) | lecture | lecture | lecture | jamais envoyé |
+| products (sans prix) | lecture | lecture | lecture | lecture |
 | audit_log | lecture | lecture | — | — |
 
 ## Hypothèses
 
 - **Un seul devis par dossier, sans versions.** Les révisions sont tracées par l’historique (`audit_log`), pas par des copies du devis.
+- **Authentification maison** : mots de passe hachés avec bcrypt (bibliothèque `bcryptjs`, algorithme bcrypt en JavaScript pur, sans compilation), session par cookie `httpOnly` ; seul le hachage du jeton est stocké. Blocage d’une minute après 5 échecs pour un même e-mail.
+- **Absences (US3)** : table `absences` créée dès la Phase 3 (US4A), avec absences validées fictives dans le seed ; US3 ajoutera la saisie et la validation par les RH.
 - **« Demande » est un statut ajouté par nous** pour le brouillon. Le backlog liste Devis, Commandé, En cours, Clôturé.
-- **Le responsable_cuisine devra pouvoir modifier le prix minimum en Phase 2 (US4B).** Aujourd’hui seul admin_ceo écrit dans `product_prices` ; la politique RLS sera élargie en Phase 2.
+- **Le responsable_cuisine devra pouvoir modifier le prix minimum en Phase 2 (US4B).** Aujourd’hui aucune route n’écrit dans `product_prices` ; la route de modification (admin_ceo et responsable_cuisine) sera ajoutée en Phase 2.
 - **Prix minimum défini au niveau du produit** (pas de la formule ou du menu), en attendant la réponse du client (US4B).
 - **Winbooks (US8)** : l’export sera un fichier fictif. À valider avec le client : Winbooks reste-t-il l’outil de comptabilité, et quel format d’import ? Sans réponse, un export CSV générique suffit pour la démonstration.
 - **Absences (US3)** : le backlog est contradictoire (les cuisiniers encodent eux-mêmes, mais sont peu à l’aise avec le numérique). Le modèle permet les deux (saisie par l’employé ou par les RH pour lui).
