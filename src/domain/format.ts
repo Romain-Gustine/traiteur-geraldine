@@ -1,0 +1,41 @@
+// Formats belges : dates JJ/MM/AAAA, heures 24 h, euros avec virgule, fuseau Europe/Brussels.
+
+export const TIME_ZONE = 'Europe/Brussels'
+
+// Date AAAA-MM-JJ (sans fuseau) → JJ/MM/AAAA. Pas de conversion Date : évite les décalages de fuseau.
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const [y, m, d] = iso.slice(0, 10).split('-')
+  return `${d}/${m}/${y}`
+}
+
+// Heure HH:MM[:SS] → HH:MM (24 h).
+export function formatTime(value: string | null | undefined): string {
+  return value ? value.slice(0, 5) : '—'
+}
+
+// Horodatage ISO → « JJ/MM/AAAA HH:MM » en heure de Bruxelles.
+export function formatDateTime(iso: string): string {
+  const parts = new Intl.DateTimeFormat('fr-BE', {
+    timeZone: TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso))
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`
+}
+
+// 1234.5 → « 1 234,50 € »
+export function formatEuro(amount: number): string {
+  return new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR' }).format(amount)
+}
+
+// Date du jour (AAAA-MM-JJ) à Bruxelles.
+export function todayIso(now: Date = new Date()): string {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now)
+  return p
+}
