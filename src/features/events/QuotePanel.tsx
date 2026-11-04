@@ -5,11 +5,15 @@ import { addQuoteLine, deleteQuoteLine, listQuoteLines, updateQuoteLine, type Qu
 import { formatEuro, parseDecimal } from '../../domain/format'
 import { isValidLine, lineSubtotal, quoteTotal } from '../../domain/quote'
 import { Button, Card, ConfirmModal, EmptyState, Input, Select, useToast } from '../../ui'
+import { useAuth } from '../auth/AuthContext'
+import { PriceNotice } from './PriceNotice'
 
 // US12-3 : le devis fait partie du dossier ; client, date, lieu, nombre de personnes et type sont repris
-// automatiquement (affichés dans la fiche au-dessus). Le contrôle du prix minimum viendra avec US4B.
-export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCount: number | null }) {
+// automatiquement (affichés dans la fiche au-dessus). US4B : chaque ligne sous le prix minimum est signalée (PriceNotice).
+// `readOnly` : devis d'un dossier déjà commandé, consultable mais plus modifiable. `onChanged` : prévient la fiche (contrôles, historique).
+export function QuotePanel({ eventId, guestCount, readOnly = false, onChanged }: { eventId: string; guestCount: number | null; readOnly?: boolean; onChanged: () => void }) {
   const toast = useToast()
+  const { profile } = useAuth()
   const [lines, setLines] = useState<QuoteLine[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [productId, setProductId] = useState('')
@@ -26,6 +30,11 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
       toast.error('Impossible de charger les lignes du devis.')
     }
   }, [eventId, toast])
+  // Après toute modification : recharge les lignes (badges) et prévient la fiche.
+  const changed = async () => {
+    await reload()
+    onChanged()
+  }
 
   useEffect(() => {
     void reload()
@@ -50,7 +59,7 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
       toast.success('La ligne a été ajoutée au devis.')
       setProductId('')
       setPrice('')
-      await reload()
+      await changed()
     } catch {
       toast.error('La ligne n’a pas pu être ajoutée. Réessayez.')
     }
@@ -71,7 +80,7 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
       await updateQuoteLine(line.id, q, p)
       toast.success('La ligne a été enregistrée.')
       setDrafts(({ [line.id]: _, ...rest }) => rest)
-      await reload()
+      await changed()
     } catch {
       toast.error('La ligne n’a pas pu être enregistrée.')
     }
@@ -82,7 +91,7 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
     try {
       await deleteQuoteLine(toDelete.id)
       toast.success('La ligne a été supprimée.')
-      await reload()
+      await changed()
     } catch {
       toast.error('La ligne n’a pas pu être supprimée.')
     }
@@ -102,12 +111,15 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
           {lines.map((l) => (
             <li key={l.id} className="grid gap-3 py-4 md:grid-cols-[1fr_7rem_8rem_8rem_auto] md:items-end">
               <p className="font-medium">{l.label}</p>
-              <Input label="Quantité" inputMode="decimal" value={field(l).q} onChange={(e) => edit(l, 'q', e.target.value)} onBlur={() => saveLine(l)} />
-              <Input label="Prix unitaire (€)" inputMode="decimal" value={field(l).p} onChange={(e) => edit(l, 'p', e.target.value)} onBlur={() => saveLine(l)} />
+              <Input label="Quantité" inputMode="decimal" value={field(l).q} disabled={readOnly} onChange={(e) => edit(l, 'q', e.target.value)} onBlur={() => saveLine(l)} />
+              <Input label="Prix unitaire (€)" inputMode="decimal" value={field(l).p} disabled={readOnly} onChange={(e) => edit(l, 'p', e.target.value)} onBlur={() => saveLine(l)} />
               <p className="md:pb-2"><span className="block text-sm text-muted">Sous-total</span><span className="font-medium">{formatEuro(lineSubtotal({ quantity: l.quantity, unitPrice: l.unitPrice }))}</span></p>
-              <Button variant="ghost" icon={<Trash2 className="h-5 w-5" aria-hidden />} onClick={() => setToDelete(l)} aria-label={`Supprimer la ligne ${l.label}`}>
-                Supprimer
-              </Button>
+              {!readOnly && (
+                <Button variant="ghost" icon={<Trash2 className="h-5 w-5" aria-hidden />} onClick={() => setToDelete(l)} aria-label={`Supprimer la ligne ${l.label}`}>
+                  Supprimer
+                </Button>
+              )}
+              {profile && <PriceNotice line={l} role={profile.role} readOnly={readOnly} onChanged={changed} />}
             </li>
           ))}
         </ul>
@@ -118,7 +130,7 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
         <span className="font-medium">{formatEuro(total)}</span>
       </p>
 
-      <div className="mt-6 space-y-4 rounded-ui border border-line p-4">
+      {!readOnly && <div className="mt-6 space-y-4 rounded-ui border border-line p-4">
         <h3 className="text-xl">Ajouter une ligne</h3>
         <div className="grid gap-4 md:grid-cols-[1fr_8rem_9rem]">
           <Select label="Produit du catalogue" value={productId} onChange={(e) => onProduct(e.target.value)}>
@@ -132,7 +144,7 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
         </div>
         {error && <p role="alert" className="text-danger">{error}</p>}
         <Button icon={<Plus className="h-5 w-5" aria-hidden />} onClick={add}>Ajouter la ligne</Button>
-      </div>
+      </div>}
 
       <ConfirmModal
         open={toDelete !== null}

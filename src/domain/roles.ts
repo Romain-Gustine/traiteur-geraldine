@@ -34,6 +34,7 @@ export const FIELD_SUBTYPE_LABELS: Record<FieldSubtype, string> = {
 
 export type ModuleId =
   | 'dossiers'
+  | 'catalogue'
   | 'styleguide'
   | 'faisabilite'
   | 'planning'
@@ -53,6 +54,7 @@ export type AppModule = {
 // Phase 1 : seuls « dossiers » (US12) et « styleguide » sont réels.
 export const MODULES: readonly AppModule[] = [
   { id: 'dossiers', label: 'Dossiers', path: '/dossiers', roles: ['admin_ceo', 'commercial'], available: true },
+  { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US4B-1
   { id: 'styleguide', label: 'Guide de style', path: '/styleguide', roles: ['admin_ceo'], available: true },
   { id: 'tableau_de_bord', label: 'Tableau de bord de la semaine', path: '#', roles: ['admin_ceo'], available: false },
   { id: 'affectations', label: 'Affectations du personnel', path: '#', roles: ['admin_ceo'], available: false },

@@ -15,10 +15,10 @@ export const STATUS_LABELS: Record<EventStatus, string> = {
 // US12 : en Phase 1, seuls Demande et Devis sont manipulables.
 export const MANIPULABLE_STATUSES: readonly EventStatus[] = ['demande', 'devis']
 
-// US12-3 : transitions autorisées depuis l'écran dossier en Phase 1 (les suivantes viendront avec US4A).
+// US12-3 : Demande → Devis. US4B : Devis → Commandé, uniquement par l'action « Valider la commande » (orderValidation.ts).
 const ALLOWED_TRANSITIONS: Record<EventStatus, readonly EventStatus[]> = {
   demande: ['devis'],
-  devis: [],
+  devis: ['commande'],
   commande: [],
   en_cours: [],
   cloture: [],

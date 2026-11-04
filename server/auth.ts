@@ -29,6 +29,8 @@ declare module 'express-serve-static-core' {
 // Rôles qui gèrent dossiers et devis (US12) et rôles habilités à voir prix et montants.
 export const MANAGERS: readonly Role[] = ['admin_ceo', 'commercial']
 export const FINANCE: readonly Role[] = ['admin_ceo', 'commercial', 'facturation']
+// US4B-1 : seuls ces rôles voient et modifient les prix minimum du catalogue.
+export const PRICE_EDITORS: readonly Role[] = ['admin_ceo', 'responsable_cuisine']
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 

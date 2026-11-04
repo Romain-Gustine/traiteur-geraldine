@@ -94,6 +94,25 @@ CREATE TABLE quote_line_prices (
   unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0)
 );
 
+-- US4B-3 : dérogations de prix, ligne par ligne. Une dérogation porte sur UN prix précis (price_cents) :
+-- si le prix de la ligne change, elle passe à « tombee ». Le minimum au moment de la décision est conservé.
+CREATE TABLE price_overrides (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  quote_line_id TEXT NOT NULL REFERENCES quote_lines (id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('demandee','accordee','tombee')),
+  price_cents INTEGER NOT NULL CHECK (price_cents >= 0),      -- prix demandé, puis accordé
+  min_price_cents INTEGER NOT NULL CHECK (min_price_cents >= 0), -- minimum au moment de la demande / de la décision
+  requested_by TEXT REFERENCES users (id),
+  requested_at TEXT,
+  approved_by TEXT REFERENCES users (id),
+  approved_at TEXT,
+  reason TEXT,                                                -- motif du CEO, obligatoire à l'octroi
+  CHECK (status <> 'accordee' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL AND reason IS NOT NULL AND reason <> ''))
+);
+CREATE INDEX price_overrides_line_idx ON price_overrides (quote_line_id);
+CREATE INDEX price_overrides_event_idx ON price_overrides (event_id);
+
 -- Historique : un enregistrement par champ modifié, écrit par le serveur dans la même transaction que la modification.
 CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

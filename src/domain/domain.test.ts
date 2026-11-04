@@ -46,7 +46,9 @@ describe('US12-3 passage Demande → Devis', () => {
   })
   it('transitions de statut en Phase 1', () => {
     expect(canTransition('demande', 'devis')).toBe(true)
-    expect(canTransition('devis', 'commande')).toBe(false)
+    expect(canTransition('devis', 'commande')).toBe(true) // US4B : via « Valider la commande » uniquement
+    expect(canTransition('devis', 'en_cours')).toBe(false)
+    expect(canTransition('commande', 'devis')).toBe(false)
     expect(isEditableInPhase1('devis')).toBe(true)
     expect(isEditableInPhase1('commande')).toBe(false)
   })

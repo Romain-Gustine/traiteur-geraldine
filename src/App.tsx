@@ -3,6 +3,7 @@ import { homePath } from './domain/roles'
 import { AuthProvider, useAuth } from './features/auth/AuthContext'
 import { RequireAuth, RequireModule } from './features/auth/guards'
 import { LoginPage } from './features/auth/LoginPage'
+import { CataloguePage } from './features/catalogue/CataloguePage'
 import { EventFormPage } from './features/events/EventFormPage'
 import { EventsListPage } from './features/events/EventsListPage'
 import { HomePage } from './features/home/HomePage'
@@ -31,6 +32,9 @@ export default function App() {
                   <Route path="/dossiers" element={<EventsListPage />} />
                   <Route path="/dossiers/nouveau" element={<EventFormPage />} />
                   <Route path="/dossiers/:id" element={<EventFormPage />} />
+                </Route>
+                <Route element={<RequireModule module="catalogue" />}>
+                  <Route path="/catalogue" element={<CataloguePage />} />
                 </Route>
                 <Route element={<RequireModule module="styleguide" />}>
                   <Route path="/styleguide" element={<StyleguidePage />} />

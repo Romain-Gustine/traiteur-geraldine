@@ -4,6 +4,7 @@ import type { Db } from './db.ts'
 import { authRoutes } from './routes/auth.ts'
 import { clientRoutes } from './routes/clients.ts'
 import { eventRoutes } from './routes/events.ts'
+import { pricingRoutes } from './routes/pricing.ts'
 import { productRoutes } from './routes/products.ts'
 
 // Application Express (sans écoute réseau, pour pouvoir la tester).
@@ -17,6 +18,7 @@ export function createApp(db: Db) {
   app.use('/api/auth', authRoutes(db))
   app.use('/api/clients', clientRoutes(db))
   app.use('/api/products', productRoutes(db))
+  app.use('/api/pricing', pricingRoutes(db))
   app.use('/api/events', eventRoutes(db))
 
   app.use('/api', (_req, res) => void res.status(404).json({ error: 'Route inconnue.' }))

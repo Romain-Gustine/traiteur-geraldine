@@ -18,6 +18,7 @@ const FIELD_LABELS: Record<string, string> = {
   quantity: 'Quantité (ligne de devis)',
   label: 'Libellé (ligne de devis)',
   unit_price: 'Prix unitaire (ligne de devis)',
+  derogation: 'Dérogation de prix',
 }
 
 // Historique : qui a modifié quoi, et quand (lisible par admin_ceo et commercial).

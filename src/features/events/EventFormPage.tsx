@@ -14,6 +14,7 @@ import { ClientPicker } from './ClientPicker'
 import { emptyForm, formFromEvent, toDraft, toEventInput, type FormState } from './formState'
 import { HistoryPanel } from './HistoryPanel'
 import { QuotePanel } from './QuotePanel'
+import { ValidationPanel } from './ValidationPanel'
 
 // US12-1, US12-2, US12-3 : fiche dossier (création et modification).
 export function EventFormPage() {
@@ -147,8 +148,8 @@ export function EventFormPage() {
 
           <div className="grid gap-5 md:grid-cols-3">
             <Input label="Date souhaitée" required type="date" value={form.eventDate} onChange={set('eventDate')} missing={isMissing('eventDate')} />
-            <Input label="Heure de début" type="time" value={form.startTime} onChange={set('startTime')} hint="Facultatif pour l’instant" />
-            <Input label="Heure de fin" type="time" value={form.endTime} onChange={set('endTime')} hint="Facultatif pour l’instant" />
+            <Input label="Heure de début" type="time" value={form.startTime} onChange={set('startTime')} hint="Facultatif pour le devis, obligatoire pour valider la commande" />
+            <Input label="Heure de fin" type="time" value={form.endTime} onChange={set('endTime')} hint="Facultatif pour le devis, obligatoire pour valider la commande" />
           </div>
 
           <Input label="Lieu (adresse)" required value={form.location} onChange={set('location')} missing={isMissing('location')} placeholder="Rue, numéro, code postal, commune" />
@@ -166,13 +167,14 @@ export function EventFormPage() {
 
         {editable && (
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <Button variant="primary" loading={saving} onClick={onSaveDraft}>Enregistrer le brouillon</Button>
+            {/* Un seul bouton principal par écran : au stade Devis, c'est « Valider la commande ». */}
+            <Button variant={status === 'demande' ? 'primary' : 'secondary'} loading={saving} onClick={onSaveDraft}>Enregistrer le brouillon</Button>
             {status === 'demande' && <Button loading={saving} onClick={onPrepareQuote}>Préparer le devis</Button>}
           </div>
         )}
       </Card>
 
-      {event && event.status === 'devis' && (
+      {event && (event.status === 'devis' || event.status === 'commande') && (
         <>
           <Card title="Récapitulatif repris dans le devis">
             <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
@@ -183,7 +185,17 @@ export function EventFormPage() {
               <Row label="Prestation" value={event.serviceType ? SERVICE_TYPE_LABELS[event.serviceType] : '—'} />
             </dl>
           </Card>
-          <QuotePanel eventId={event.id} guestCount={event.guestCount} />
+          <QuotePanel eventId={event.id} guestCount={event.guestCount} readOnly={event.status !== 'devis'} onChanged={() => setHistoryKey((k) => k + 1)} />
+          {event.status === 'devis' && (
+            <ValidationPanel
+              eventId={event.id}
+              refreshKey={historyKey}
+              onValidated={(e) => {
+                setEvent(e)
+                setHistoryKey((k) => k + 1)
+              }}
+            />
+          )}
         </>
       )}
 

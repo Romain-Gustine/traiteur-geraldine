@@ -1,5 +1,8 @@
 import { Router } from 'express'
 import { checkPrepareQuote } from '../../src/domain/eventRules.ts'
+import { formatEuro } from '../../src/domain/format.ts'
+import { validateOrder, type OrderContext } from '../../src/domain/orderValidation.ts'
+import { isBelowMin, isBlockingStatus, linePriceStatus, type PricedLine } from '../../src/domain/pricing.ts'
 import { isValidLine } from '../../src/domain/quote.ts'
 import { SERVICE_TYPES } from '../../src/domain/serviceTypes.ts'
 import { canTransition, isEditableInPhase1 } from '../../src/domain/statuses.ts'
@@ -115,9 +118,44 @@ export function eventRoutes(db: Db) {
   })
 
   // ---------- Lignes de devis (US12-3) ----------
-  type LineRow = { id: string; event_id: string; product_id: string; label: string; quantity: number; unit_price_cents: number | null }
-  const toLine = (l: LineRow) => ({ id: l.id, eventId: l.event_id, productId: l.product_id, label: l.label, quantity: l.quantity, unitPrice: (l.unit_price_cents ?? 0) / 100 })
-  const LINE_SQL = 'SELECT l.*, p.unit_price_cents FROM quote_lines l LEFT JOIN quote_line_prices p ON p.quote_line_id = l.id'
+  type LineRow = { id: string; event_id: string; product_id: string; label: string; quantity: number; unit_price_cents: number | null; min_price_cents: number | null }
+  type OverrideRow = {
+    id: string; status: 'demandee' | 'accordee'; price_cents: number; min_price_cents: number
+    requested_at: string | null; approved_at: string | null; reason: string | null
+    requester: string | null; approver: string | null
+  }
+  // Le prix minimum (US4B) vient de product_prices : cette route n'est ouverte qu'à admin_ceo et commercial.
+  const LINE_SQL = `SELECT l.*, p.unit_price_cents, pp.min_price_cents FROM quote_lines l
+    LEFT JOIN quote_line_prices p ON p.quote_line_id = l.id LEFT JOIN product_prices pp ON pp.product_id = l.product_id`
+  // Dérogation en cours (demandée ou accordée) d'une ligne ; les dérogations tombées ne sont plus renvoyées.
+  const activeOverride = (lineId: string) =>
+    db
+      .prepare(
+        `SELECT o.id, o.status, o.price_cents, o.min_price_cents, o.requested_at, o.approved_at, o.reason,
+                ru.first_name || ' ' || ru.last_name AS requester, au.first_name || ' ' || au.last_name AS approver
+         FROM price_overrides o LEFT JOIN users ru ON ru.id = o.requested_by LEFT JOIN users au ON au.id = o.approved_by
+         WHERE o.quote_line_id = ? AND o.status <> 'tombee' ORDER BY COALESCE(o.approved_at, o.requested_at) DESC LIMIT 1`,
+      )
+      .get(lineId) as OverrideRow | undefined
+  const pricedLine = (l: LineRow): PricedLine => {
+    const o = activeOverride(l.id)
+    return { id: l.id, label: l.label, unitPrice: (l.unit_price_cents ?? 0) / 100, minPrice: (l.min_price_cents ?? 0) / 100, override: o ? { status: o.status, price: o.price_cents / 100 } : null }
+  }
+  const toLine = (l: LineRow) => {
+    const priced = pricedLine(l)
+    const o = activeOverride(l.id)
+    // Décision (Phase 2) : un changement de prix minimum ne réévalue que les dossiers au statut Devis.
+    // Une fois commandé, un dossier n'est jamais rebloqué : ses lignes ne sont plus signalées.
+    const status = linePriceStatus(priced)
+    const frozen = find(l.event_id)!.status !== 'devis' && isBlockingStatus(status)
+    return {
+      id: l.id, eventId: l.event_id, productId: l.product_id, label: l.label, quantity: l.quantity,
+      unitPrice: priced.unitPrice, minPrice: priced.minPrice, priceStatus: frozen ? ('ok' as const) : status,
+      override: o ? { status: o.status, price: o.price_cents / 100, minPriceAtDecision: o.min_price_cents / 100, requestedBy: o.requester, requestedAt: o.requested_at, approvedBy: o.approver, approvedAt: o.approved_at, reason: o.reason } : null,
+    }
+  }
+  const linesOf = (eventId: string) => db.prepare(`${LINE_SQL} WHERE l.event_id = ? ORDER BY l.position, l.created_at`).all(eventId) as LineRow[]
+  const euro = (n: number) => formatEuro(n)
   const parseLine = (body: Record<string, unknown>) => {
     const quantity = Number(body.quantity)
     const unitPrice = Number(body.unitPrice)
@@ -126,7 +164,7 @@ export function eventRoutes(db: Db) {
 
   r.get('/:id/lines', (req, res) => {
     if (!find(req.params.id)) return void res.status(404).json({ error: 'Dossier introuvable.' })
-    res.json((db.prepare(`${LINE_SQL} WHERE l.event_id = ? ORDER BY l.position, l.created_at`).all(req.params.id) as LineRow[]).map(toLine))
+    res.json(linesOf(req.params.id).map(toLine))
   })
 
   r.post('/:id/lines', (req, res) => {
@@ -160,6 +198,14 @@ export function eventRoutes(db: Db) {
       db.prepare('UPDATE quote_line_prices SET unit_price_cents = ? WHERE quote_line_id = ?').run(v.cents, l.id)
       audit(db, 'quote_lines', l.id, l.event_id, 'quantity', l.quantity, v.quantity, req.user!.id)
       audit(db, 'quote_line_prices', l.id, l.event_id, 'unit_price', (l.unit_price_cents ?? 0) / 100, v.cents / 100, req.user!.id)
+      // US4B-3 : si le prix de la ligne change, la dérogation (ou la demande) tombe.
+      if (v.cents !== l.unit_price_cents) {
+        const o = activeOverride(l.id)
+        if (o) {
+          db.prepare("UPDATE price_overrides SET status = 'tombee' WHERE id = ?").run(o.id)
+          audit(db, 'price_overrides', o.id, l.event_id, 'derogation', `${o.status === 'accordee' ? 'accordée' : 'demandée'} pour ${l.label} à ${euro(o.price_cents / 100)}`, 'tombée : le prix de la ligne a changé', req.user!.id)
+        }
+      }
     })()
     res.json({ ok: true })
   })
@@ -173,6 +219,100 @@ export function eventRoutes(db: Db) {
       audit(db, 'quote_lines', l.id, l.event_id, '(suppression)', l.label, null, req.user!.id)
     })()
     res.json({ ok: true })
+  })
+
+  // ---------- Dérogations de prix (US4B-3) ----------
+  // Charge une ligne qui peut recevoir une demande ou une dérogation : dossier au stade Devis, ligne sous le minimum.
+  const lineForOverride = (lineId: string): { line: LineRow; priced: PricedLine } | { error: { status: number; message: string } } => {
+    const line = db.prepare(`${LINE_SQL} WHERE l.id = ?`).get(lineId) as LineRow | undefined
+    if (!line) return { error: { status: 404, message: 'Ligne introuvable.' } }
+    if (find(line.event_id)!.status !== 'devis') return { error: { status: 409, message: 'Ce devis ne peut plus être modifié ici.' } }
+    const priced = pricedLine(line)
+    if (!isBelowMin(priced)) return { error: { status: 409, message: 'Cette ligne n’est pas sous le prix minimum : aucune dérogation n’est nécessaire.' } }
+    return { line, priced }
+  }
+
+  // « Demander une dérogation » : le commercial marque la ligne en attente ; l'admin la voit sur la fiche.
+  r.post('/lines/:lineId/override-request', (req, res) => {
+    const found = lineForOverride(req.params.lineId)
+    if ('error' in found) return void res.status(found.error.status).json({ error: found.error.message })
+    const { line, priced } = found
+    if (linePriceStatus(priced) !== 'below_min') return void res.status(409).json({ error: 'Une dérogation est déjà demandée ou accordée pour cette ligne.' })
+    const id = newId()
+    db.transaction(() => {
+      db.prepare(
+        "INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, requested_by, requested_at) VALUES (?,?,?,'demandee',?,?,?,?)",
+      ).run(id, line.event_id, line.id, line.unit_price_cents ?? 0, line.min_price_cents ?? 0, req.user!.id, nowIso())
+      audit(db, 'price_overrides', id, line.event_id, 'derogation', null, `demandée pour ${line.label} à ${euro(priced.unitPrice)} (minimum ${euro(priced.minPrice)})`, req.user!.id)
+    })()
+    res.status(201).json(toLine(db.prepare(`${LINE_SQL} WHERE l.id = ?`).get(line.id) as LineRow))
+  })
+
+  // Seul admin_ceo accorde une dérogation, avec un motif obligatoire (qui, quand, motif, prix accordé, minimum du moment).
+  r.post('/lines/:lineId/override', requireRole('admin_ceo'), (req, res) => {
+    const reason = str(req.body?.reason)
+    if (!reason) return void res.status(422).json({ error: 'Indiquez le motif de la dérogation.' })
+    if (reason.length > 500) return void res.status(422).json({ error: 'Le motif est trop long (500 caractères au maximum).' })
+    const found = lineForOverride(String(req.params.lineId))
+    if ('error' in found) return void res.status(found.error.status).json({ error: found.error.message })
+    const { line, priced } = found
+    if (linePriceStatus(priced) === 'waived') return void res.status(409).json({ error: 'Une dérogation est déjà accordée pour cette ligne.' })
+    const pending = activeOverride(line.id)
+    const now = nowIso()
+    db.transaction(() => {
+      let id = pending?.id
+      if (id) {
+        db.prepare("UPDATE price_overrides SET status = 'accordee', price_cents = ?, min_price_cents = ?, approved_by = ?, approved_at = ?, reason = ? WHERE id = ?").run(line.unit_price_cents ?? 0, line.min_price_cents ?? 0, req.user!.id, now, reason, id)
+      } else {
+        id = newId()
+        db.prepare("INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, approved_by, approved_at, reason) VALUES (?,?,?,'accordee',?,?,?,?,?)").run(id, line.event_id, line.id, line.unit_price_cents ?? 0, line.min_price_cents ?? 0, req.user!.id, now, reason)
+      }
+      audit(db, 'price_overrides', id, line.event_id, 'derogation', pending ? 'demandée' : null, `accordée pour ${line.label} à ${euro(priced.unitPrice)} (minimum ${euro(priced.minPrice)}) — motif : ${reason}`, req.user!.id)
+    })()
+    res.json(toLine(db.prepare(`${LINE_SQL} WHERE l.id = ?`).get(line.id) as LineRow))
+  })
+
+  // admin_ceo retire une dérogation accordée, avec un motif obligatoire, tracé dans l'historique.
+  r.post('/lines/:lineId/override-revoke', requireRole('admin_ceo'), (req, res) => {
+    const reason = str(req.body?.reason)
+    if (!reason) return void res.status(422).json({ error: 'Indiquez le motif du retrait de la dérogation.' })
+    if (reason.length > 500) return void res.status(422).json({ error: 'Le motif est trop long (500 caractères au maximum).' })
+    const line = db.prepare(`${LINE_SQL} WHERE l.id = ?`).get(String(req.params.lineId)) as LineRow | undefined
+    if (!line) return void res.status(404).json({ error: 'Ligne introuvable.' })
+    if (find(line.event_id)!.status !== 'devis') return void res.status(409).json({ error: 'Ce devis ne peut plus être modifié ici.' })
+    const o = activeOverride(line.id)
+    if (!o || o.status !== 'accordee') return void res.status(409).json({ error: 'Aucune dérogation accordée à retirer pour cette ligne.' })
+    db.transaction(() => {
+      db.prepare("UPDATE price_overrides SET status = 'tombee' WHERE id = ?").run(o.id)
+      audit(db, 'price_overrides', o.id, line.event_id, 'derogation', `accordée pour ${line.label} à ${euro(o.price_cents / 100)} par ${o.approver}`, `retirée par ${req.user!.firstName} ${req.user!.lastName} — motif : ${reason}`, req.user!.id)
+    })()
+    res.json(toLine(db.prepare(`${LINE_SQL} WHERE l.id = ?`).get(line.id) as LineRow))
+  })
+
+  // ---------- Valider la commande (Devis → Commandé) ----------
+  const orderContext = (e: EventRow): OrderContext => ({ event: { startTime: e.start_time, endTime: e.end_time }, lines: linesOf(e.id).map(pricedLine) })
+
+  // Aperçu des contrôles, sans rien modifier : l'écran affiche en permanence ce qui bloque encore.
+  r.get('/:id/checks', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    if (e.status !== 'devis') return void res.json({ ok: true, blockers: [] }) // un dossier déjà commandé n'est jamais rebloqué
+    res.json(validateOrder(orderContext(e)))
+  })
+
+  // Action unique « Valider la commande » : la liste de contrôles (src/domain/orderValidation.ts) est exécutée ici.
+  // Tant que US4A n'existe pas, une validation réussie passe directement le dossier à « Commandé ».
+  r.post('/:id/validate', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    if (e.status !== 'devis' || !canTransition('devis', 'commande')) return void res.status(409).json({ error: 'Seul un dossier au statut Devis peut être validé.' })
+    const result = validateOrder(orderContext(e))
+    if (!result.ok) return void res.status(422).json({ error: 'La commande ne peut pas être validée pour le moment.', ...result })
+    db.transaction(() => {
+      db.prepare('UPDATE events SET status = ?, updated_at = ? WHERE id = ?').run('commande', nowIso(), e.id)
+      audit(db, 'events', e.id, e.id, 'status', 'devis', 'commande', req.user!.id)
+    })()
+    res.json(toEvent(find(e.id)!))
   })
 
   // ---------- Historique ----------
