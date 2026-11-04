@@ -41,7 +41,7 @@ export function LoginPage() {
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <h1 className="text-5xl">Traiteur Géraldine</h1>
-          <span className="mx-auto mt-3 block h-px w-16 bg-gold" aria-hidden />
+          <span className="mx-auto mt-3 block h-px w-16 bg-rule" aria-hidden />
           <p className="mt-3 text-muted">Espace de travail de l’équipe</p>
         </div>
 

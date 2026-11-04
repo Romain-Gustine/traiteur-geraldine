@@ -113,7 +113,7 @@ export function QuotePanel({ eventId, guestCount }: { eventId: string; guestCoun
         </ul>
       )}
 
-      <p className="mt-4 flex items-baseline justify-between border-t border-gold pt-4 text-xl">
+      <p className="mt-4 flex items-baseline justify-between border-t border-rule pt-4 text-xl">
         <span className="font-display text-2xl font-semibold">Total du devis</span>
         <span className="font-medium">{formatEuro(total)}</span>
       </p>

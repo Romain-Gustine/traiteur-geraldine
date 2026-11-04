@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CircleAlert } from 'lucide-react'
 import type { Client } from '../../data/clients'
+import { ApiError } from '../../data/http'
 import { createEvent, getEvent, setEventStatus, updateEvent, type EventRecord } from '../../data/events'
 import { checkPrepareQuote, getMissingFields, REQUIRED_FIELD_LABELS, type RequiredField } from '../../domain/eventRules'
 import { formatDate, formatTime } from '../../domain/format'
@@ -62,12 +63,12 @@ export function EventFormPage() {
         setHistoryKey((k) => k + 1)
         return fresh
       }
-      const created = await createEvent(input, profile.id)
+      const created = await createEvent(input)
       toast.success(`Le brouillon ${created.reference} a été enregistré.`)
       navigate(`/dossiers/${created.id}`, { replace: true })
       return created
-    } catch {
-      toast.error('L’enregistrement a échoué. Vérifiez les champs (par exemple la date) puis réessayez.')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'L’enregistrement a échoué. Réessayez.')
       return null
     } finally {
       setSaving(false)
@@ -95,8 +96,8 @@ export function EventFormPage() {
       if (!event) navigate(`/dossiers/${saved.id}`, { replace: true })
       setEvent(await getEvent(saved.id))
       setHistoryKey((k) => k + 1)
-    } catch {
-      toast.error('Le passage au devis a échoué. Vérifiez que tous les champs obligatoires sont remplis.')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Le passage au devis a échoué. Réessayez.')
     }
   }
 

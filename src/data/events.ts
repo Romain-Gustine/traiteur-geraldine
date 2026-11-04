@@ -1,7 +1,7 @@
 import type { ServiceType } from '../domain/serviceTypes'
 import type { EventStatus } from '../domain/statuses'
-import { mapClient, type Client } from './clients'
-import { supabase } from './supabase'
+import type { Client } from './clients'
+import { ApiError, api } from './http'
 
 export type EventRecord = {
   id: string
@@ -30,81 +30,22 @@ export type EventInput = {
   notes: string | null
 }
 
-const SELECT =
-  'id, reference, status, event_date, start_time, end_time, location, guest_count, service_type, notes, updated_at, client:clients(id, last_name, first_name, company, phone, email)'
-
-type Row = {
-  id: string
-  reference: string
-  status: EventStatus
-  event_date: string | null
-  start_time: string | null
-  end_time: string | null
-  location: string | null
-  guest_count: number | null
-  service_type: ServiceType | null
-  notes: string | null
-  updated_at: string
-  client: Parameters<typeof mapClient>[0] | null
-}
-
-const mapEvent = (r: Row): EventRecord => ({
-  id: r.id,
-  reference: r.reference,
-  status: r.status,
-  client: r.client ? mapClient(r.client) : null,
-  eventDate: r.event_date,
-  startTime: r.start_time,
-  endTime: r.end_time,
-  location: r.location,
-  guestCount: r.guest_count,
-  serviceType: r.service_type,
-  notes: r.notes,
-  updatedAt: r.updated_at,
-})
-
-const toColumns = (i: EventInput) => ({
-  client_id: i.clientId,
-  event_date: i.eventDate,
-  start_time: i.startTime,
-  end_time: i.endTime,
-  location: i.location,
-  guest_count: i.guestCount,
-  service_type: i.serviceType,
-  notes: i.notes,
-})
-
 // US12-4 : la recherche et le tri se font côté interface (domain/eventSearch.ts) sur cette liste.
-export async function listEvents(): Promise<EventRecord[]> {
-  const { data, error } = await supabase.from('events').select(SELECT).order('event_date', { ascending: true, nullsFirst: false })
-  if (error) throw error
-  return (data as unknown as Row[]).map(mapEvent)
-}
+export const listEvents = () => api<EventRecord[]>('GET', '/events')
 
 export async function getEvent(id: string): Promise<EventRecord | null> {
-  const { data, error } = await supabase.from('events').select(SELECT).eq('id', id).maybeSingle()
-  if (error) throw error
-  return data ? mapEvent(data as unknown as Row) : null
+  try {
+    return await api<EventRecord>('GET', `/events/${id}`)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
 }
 
-// US12-2 : création d'un brouillon (la référence est attribuée par la base).
-export async function createEvent(input: EventInput, userId: string): Promise<EventRecord> {
-  const { data, error } = await supabase
-    .from('events')
-    .insert({ ...toColumns(input), created_by: userId })
-    .select(SELECT)
-    .single()
-  if (error) throw error
-  return mapEvent(data as unknown as Row)
-}
+// US12-2 : création d'un brouillon (la référence est attribuée par le serveur).
+export const createEvent = (input: EventInput) => api<EventRecord>('POST', '/events', input)
 
-export async function updateEvent(id: string, input: EventInput): Promise<void> {
-  const { error } = await supabase.from('events').update(toColumns(input)).eq('id', id)
-  if (error) throw error
-}
+export const updateEvent = (id: string, input: EventInput) => api<EventRecord>('PUT', `/events/${id}`, input).then(() => undefined)
 
-// US12-3 : passage Demande → Devis (la base refuse aussi si des champs obligatoires manquent).
-export async function setEventStatus(id: string, status: EventStatus): Promise<void> {
-  const { error } = await supabase.from('events').update({ status }).eq('id', id)
-  if (error) throw error
-}
+// US12-3 : passage Demande → Devis (le serveur refuse si des champs obligatoires manquent).
+export const setEventStatus = (id: string, status: EventStatus) => api<EventRecord>('POST', `/events/${id}/status`, { status }).then(() => undefined)

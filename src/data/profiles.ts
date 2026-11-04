@@ -1,5 +1,5 @@
 import type { FieldSubtype, Role } from '../domain/roles'
-import { supabase } from './supabase'
+import { ApiError, api } from './http'
 
 export type Profile = {
   id: string
@@ -9,19 +9,16 @@ export type Profile = {
   fieldSubtype: FieldSubtype | null
 }
 
-export async function fetchProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, first_name, last_name, role, field_subtype')
-    .eq('id', userId)
-    .maybeSingle()
-  if (error) throw error
-  if (!data) return null
-  return {
-    id: data.id,
-    firstName: data.first_name,
-    lastName: data.last_name,
-    role: data.role as Role,
-    fieldSubtype: data.field_subtype as FieldSubtype | null,
+// Profil de la session en cours, ou null si personne n'est connecté.
+export async function fetchCurrentProfile(): Promise<Profile | null> {
+  try {
+    return await api<Profile>('GET', '/auth/me')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return null
+    throw e
   }
 }
+
+export const login = (email: string, password: string) => api<Profile>('POST', '/auth/login', { email, password })
+
+export const logout = () => api<{ ok: true }>('POST', '/auth/logout')

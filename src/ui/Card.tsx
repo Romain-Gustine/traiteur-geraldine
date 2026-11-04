@@ -11,7 +11,7 @@ export function Card({ title, actions, children, className = '', ...rest }: Prop
           {title && (
             <h2 className="text-2xl">
               {title}
-              <span className="mt-1 block h-px w-10 bg-gold" aria-hidden />
+              <span className="mt-1 block h-px w-10 bg-rule" aria-hidden />
             </h2>
           )}
           {actions}

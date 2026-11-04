@@ -62,7 +62,7 @@ export function AppShell() {
         <div className="space-y-8">
           <div>
             <p className="font-display text-3xl font-semibold leading-tight">Traiteur Géraldine</p>
-            <span className="mt-2 block h-px w-12 bg-gold" aria-hidden />
+            <span className="mt-2 block h-px w-12 bg-rule" aria-hidden />
           </div>
           {nav}
         </div>

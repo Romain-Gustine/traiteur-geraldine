@@ -7,18 +7,19 @@
   /* Surfaces et texte */
   --c-page: #faf8f4; /* fond ivoire */
   --c-surface: #ffffff;
-  --c-ink: #2b2a28; /* texte anthracite */
-  --c-muted: #6f6a63; /* texte secondaire */
+  --c-ink: #332821; /* texte principal brun foncé (contraste 13,5:1 sur ivoire) */
+  --c-muted: #6b6058; /* texte secondaire (5,8:1 sur ivoire) */
   --c-line: #e7e2da; /* bordures fines */
 
-  /* Accent unique (repli : vert sauge profond ; à remplacer par la couleur du logo) */
-  --c-accent: #4f5d4a;
-  --c-accent-hover: #3f4b3b;
+  /* Accent unique : taupe du logo. Dérivés calculés à partir de #7F6351 (contrastes WCAG AA vérifiés) :
+     texte blanc sur accent 5,5:1 ; accent sur ivoire 5,2:1 ; accent sur fond actif 4,8:1. */
+  --c-accent: #7f6351;
+  --c-accent-hover: #664f41; /* accent assombri de 20 % */
   --c-accent-contrast: #ffffff;
-  --c-accent-soft: #eef0ec;
+  --c-accent-soft: #f2efee; /* accent éclairci à 90 % : fonds actifs et survols */
 
-  /* Doré discret : filets et détails uniquement, jamais du texte */
-  --c-gold: #b8975a;
+  /* Filets décoratifs : taupe clair dérivé de l'accent (jamais pour du texte) */
+  --c-rule: #c5b9b1;
 
   /* Statuts (toujours accompagnés d'un libellé) */
   --c-ok: #2f5d3a;
@@ -52,7 +53,7 @@
   --color-accent-hover: var(--c-accent-hover);
   --color-accent-contrast: var(--c-accent-contrast);
   --color-accent-soft: var(--c-accent-soft);
-  --color-gold: var(--c-gold);
+  --color-rule: var(--c-rule);
   --color-ok: var(--c-ok);
   --color-ok-bg: var(--c-ok-bg);
   --color-warn: var(--c-warn);

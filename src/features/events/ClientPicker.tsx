@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Search, UserPlus } from 'lucide-react'
+import { ApiError } from '../../data/http'
 import { createClientRecord, searchClients, type Client } from '../../data/clients'
 import { isValidEmail } from '../../domain/eventRules'
 import { Button, Input, useToast } from '../../ui'
@@ -53,8 +54,8 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
       setCreating(false)
       setForm(blank)
       onSelect(client)
-    } catch {
-      toast.error('Impossible d’enregistrer ce client. Vérifiez que son adresse e-mail n’existe pas déjà.')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Impossible d’enregistrer ce client. Réessayez.')
     } finally {
       setSaving(false)
     }

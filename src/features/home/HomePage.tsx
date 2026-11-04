@@ -17,7 +17,7 @@ export function HomePage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-4xl md:text-5xl">Bonjour {profile.firstName}</h1>
-        <span className="mt-3 block h-px w-14 bg-gold" aria-hidden />
+        <span className="mt-3 block h-px w-14 bg-rule" aria-hidden />
       </div>
 
       {canCreate && (

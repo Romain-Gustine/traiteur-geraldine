@@ -1,5 +1,4 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { isSupabaseConfigured } from './data/supabase'
 import { homePath } from './domain/roles'
 import { AuthProvider, useAuth } from './features/auth/AuthContext'
 import { RequireAuth, RequireModule } from './features/auth/guards'
@@ -17,20 +16,7 @@ function RootRedirect() {
   return <Navigate to={profile ? homePath(profile.role) : '/login'} replace />
 }
 
-function MissingConfig() {
-  return (
-    <main className="mx-auto max-w-xl px-4 py-16">
-      <h1 className="text-4xl">Configuration à compléter</h1>
-      <p className="mt-4">
-        Le fichier <code>.env.local</code> ne contient pas encore les clés Supabase. Remplissez <code>VITE_SUPABASE_URL</code> et{' '}
-        <code>VITE_SUPABASE_ANON_KEY</code>, puis relancez <code>npm run dev</code>. Les étapes sont décrites dans le README.
-      </p>
-    </main>
-  )
-}
-
 export default function App() {
-  if (!isSupabaseConfigured) return <MissingConfig />
   return (
     <BrowserRouter>
       <ToastProvider>

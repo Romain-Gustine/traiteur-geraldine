@@ -13,6 +13,8 @@ const FIELD_LABELS: Record<string, string> = {
   guest_count: 'Nombre de personnes',
   service_type: 'Type de prestation',
   notes: 'Remarques',
+  '(création)': 'Création',
+  '(suppression)': 'Suppression',
   quantity: 'Quantité (ligne de devis)',
   label: 'Libellé (ligne de devis)',
   unit_price: 'Prix unitaire (ligne de devis)',
@@ -26,7 +28,7 @@ export function HistoryPanel({ eventId, refreshKey }: { eventId: string; refresh
     listAuditForEvent(eventId).then(setEntries).catch(() => setEntries([]))
   }, [eventId, refreshKey])
 
-  const visible = (entries ?? []).filter((e) => !['id', 'created_by', 'created_at', 'reference', 'event_id', 'product_id', 'position'].includes(e.field))
+  const visible = (entries ?? []).filter((e) => !['id', 'created_by', 'created_at', 'reference', 'event_id', 'product_id', 'position', 'updated_at'].includes(e.field))
 
   return (
     <Card title="Historique des modifications">
@@ -38,7 +40,7 @@ export function HistoryPanel({ eventId, refreshKey }: { eventId: string; refresh
         <ul className="divide-y divide-line text-sm">
           {visible.map((e) => (
             <li key={e.id} className="py-2">
-              <span className="text-muted">{formatDateTime(e.changedAt)}</span> — <span className="font-medium">{FIELD_LABELS[e.field] ?? e.field}</span>
+              <span className="text-muted">{formatDateTime(e.changedAt)}{e.changedBy ? ` · ${e.changedBy}` : ''}</span> — <span className="font-medium">{FIELD_LABELS[e.field] ?? e.field}</span>
               {e.oldValue !== null || e.newValue !== null ? (
                 <span> : {e.oldValue ?? '(vide)'} → {e.newValue ?? '(vide)'}</span>
               ) : null}
