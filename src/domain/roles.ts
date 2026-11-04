@@ -67,14 +67,14 @@ export const MODULES: readonly AppModule[] = [
   { id: 'modifications', label: 'Demandes de modification', path: '/modifications', roles: ['admin_ceo'], available: true }, // US6
   { id: 'affectations', label: 'Affectations', path: '/affectations', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
   { id: 'planning_semaine', label: 'Planning de la semaine', path: '/planning-semaine', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
-  { id: 'absences_rh', label: 'Absences à valider', path: '/absences', roles: ['admin_ceo', 'rh_logistique'], available: false }, // US3
+  { id: 'absences_rh', label: 'Absences à valider', path: '/absences', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US3
   { id: 'planning', label: 'Mon planning', path: '/planning', roles: ['employe_terrain'], available: true }, // US5
   { id: 'mes_evenements', label: 'Mes événements', path: '/mes-evenements', roles: ['maitre_hotel'], available: true }, // US1, US5
   { id: 'achats', label: 'Production et achats', path: '/achats', roles: ['admin_ceo', 'responsable_cuisine'], available: false }, // US9
   { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US4B
   { id: 'a_facturer', label: 'À facturer', path: '/a-facturer', roles: ['admin_ceo', 'facturation'], available: true }, // US8
   { id: 'rapports', label: 'Rapports d’événements', path: '/rapports', roles: ['admin_ceo', 'commercial', 'rh_logistique', 'facturation'], available: false }, // US2
-  { id: 'mes_absences', label: 'Mes absences', path: '/mes-absences', roles: INTERNAL, available: false }, // US3
+  { id: 'mes_absences', label: 'Mes absences', path: '/mes-absences', roles: INTERNAL, available: true }, // US3
   { id: 'fiche_evenement', label: 'Fiche événement', path: '/fiche', roles: INTERNAL, available: true, nav: false }, // US1
   { id: 'styleguide', label: 'Guide de style', path: '/styleguide', roles: ['admin_ceo'], available: true },
 ]

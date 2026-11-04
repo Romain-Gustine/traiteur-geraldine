@@ -1,6 +1,7 @@
 import express from 'express'
 import { loadUser, sameOriginOnly } from './auth.ts'
 import type { Db } from './db.ts'
+import { absenceRoutes } from './routes/absences.ts'
 import { assignmentRoutes } from './routes/assignments.ts'
 import { authRoutes } from './routes/auth.ts'
 import { changeRoutes } from './routes/changes.ts'
@@ -27,6 +28,7 @@ export function createApp(db: Db) {
   app.use('/api/products', productRoutes(db))
   app.use('/api/pricing', pricingRoutes(db))
   app.use('/api/events', eventRoutes(db))
+  app.use('/api/absences', absenceRoutes(db))
   app.use('/api/dashboard', dashboardRoutes(db))
   app.use('/api/changes', changeRoutes(db))
   app.use('/api/assignments', assignmentRoutes(db))

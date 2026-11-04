@@ -68,3 +68,13 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | Export **CSV fictif de type Winbooks** : une écriture de vente par facture (journal VEN, client 400000 au débit, ventes 7000xx par taux de TVA et TVA collectée 451000 au crédit). Séparateur « ; », décimale « , », dates JJ/MM/AAAA, encodage UTF-8 avec BOM. Ce n'est PAS un format d'import Winbooks réel. | **Winbooks reste-t-il l'outil comptable, et quel format d'import utilise-t-il ?** (Si l'entreprise change d'outil, seul `toWinbooksCsv` dans `src/domain/invoice.ts` est à remplacer.) |
 | Le rapport d'événement (US2) est consultable depuis la facture avant l'émission ; son absence n'empêche pas de facturer (un avertissement s'affiche). | La facturation doit-elle attendre le rapport du maître d'hôtel ? |
 | Accès aux montants réservé à `facturation` et `admin_ceo` (les routes renvoient 403 aux autres rôles). Le commercial voit les prix du devis, mais pas les factures. | — |
+
+## US3 — Encoder une absence
+| Hypothèse | Question à poser au client |
+|---|---|
+| **Réponse à la contradiction du backlog** (les cuisiniers encodent eux-mêmes, mais sont peu à l'aise avec le numérique) : le modèle permet les **deux**. Chaque employé a « Mes absences » ; `rh_logistique` (et `admin_ceo`) peut aussi encoder une absence **pour le compte d'un employé**, validée tout de suite, et l'employé en est prévenu. | Qui encode réellement aujourd'hui : l'employé ou les RH ? |
+| Types : congé, indisponibilité, autre. Statuts : demandée, validée, refusée, annulée. L'employé annule sa demande tant qu'elle n'est pas validée. | Faut-il d'autres types (maladie, formation) ou un justificatif ? |
+| **Seules les absences validées** bloquent la faisabilité (US4A) et les affectations (US7). Valider une absence par-dessus une affectation existante n'annule pas l'affectation : les RH sont avertis pour la retirer ou remplacer la personne. | — |
+| **Flexi-jobs** : même mécanisme, mais ils déclarent des **disponibilités** ; un flexi-job n'est compté en renfort et affectable sans conflit que les jours couverts par une disponibilité validée. | Un flexi-job est-il disponible par défaut, ou seulement quand il l'a déclaré ? |
+| Deux demandes du même type ne peuvent pas se chevaucher pour une même personne (la deuxième est refusée avec un message). | — |
+| Le module ne contient aucune donnée commerciale ni financière (vérifié par test). Tous les rôles ont « Mes absences ». | — |

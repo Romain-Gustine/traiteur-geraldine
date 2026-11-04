@@ -14,7 +14,7 @@ Règle : **une user story par session**. Application **100 % locale** : aucun d�
 | 7 | US6 Modifier une commande à la dernière minute | Fait |
 | 8 | US10 Suivre l’état des événements de la semaine | Fait |
 | 9 | US8 Préparer la facturation | Fait |
-| 10 | US3 Encoder une absence | À faire |
+| 10 | US3 Encoder une absence | Fait |
 | 11 | US2 Rédiger un rapport d’événement | À faire |
 | 12 | US9 Calculer les achats et les préparations | À faire |
 

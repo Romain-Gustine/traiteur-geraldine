@@ -3,6 +3,8 @@ import { homePath } from './domain/roles'
 import { AuthProvider, useAuth } from './features/auth/AuthContext'
 import { RequireAuth, RequireModule } from './features/auth/guards'
 import { LoginPage } from './features/auth/LoginPage'
+import { AbsencesHrPage } from './features/absences/AbsencesHrPage'
+import { MyAbsencesPage } from './features/absences/MyAbsencesPage'
 import { InvoicePage } from './features/billing/InvoicePage'
 import { ToInvoicePage } from './features/billing/ToInvoicePage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
@@ -58,6 +60,12 @@ export default function App() {
                   <Route path="/dossiers" element={<EventsListPage />} />
                   <Route path="/dossiers/nouveau" element={<EventFormPage />} />
                   <Route path="/dossiers/:id" element={<EventFormPage />} />
+                </Route>
+                <Route element={<RequireModule module="mes_absences" />}>
+                  <Route path="/mes-absences" element={<MyAbsencesPage />} />
+                </Route>
+                <Route element={<RequireModule module="absences_rh" />}>
+                  <Route path="/absences" element={<AbsencesHrPage />} />
                 </Route>
                 <Route element={<RequireModule module="a_facturer" />}>
                   <Route path="/a-facturer" element={<ToInvoicePage />} />
