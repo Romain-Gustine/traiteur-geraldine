@@ -1,0 +1,90 @@
+# Modèle de données cible
+
+Couvre toutes les Must (US12, US4A, US4B, US6, US7, US5, US1, US10, US8) et les Should (US2, US3, US9).
+**Créé en base aujourd’hui (Phases 0 et 1)** : `profiles`, `clients`, `products`, `product_prices`, `events`, `quote_lines`, `quote_line_prices`, `audit_log`, `reference_counters`. Les autres tables sont décrites ici et seront ajoutées par migration, phase par phase.
+
+```mermaid
+erDiagram
+  profiles ||--o{ events : "crée"
+  clients ||--o{ events : "demande"
+  events ||--o{ quote_lines : "contient (un seul devis)"
+  products ||--o{ quote_lines : "référencé"
+  products ||--|| product_prices : "prix (protégé)"
+  quote_lines ||--|| quote_line_prices : "prix (protégé)"
+  events ||--o{ audit_log : "historique"
+  events ||--o{ price_overrides : "dérogation prix (US4B)"
+  events ||--o{ feasibility_overrides : "forçage faisabilité (US4A)"
+  events ||--o{ assignments : "affectations (US7)"
+  profiles ||--o{ assignments : "personnel"
+  vehicles ||--o{ assignments : "véhicule"
+  profiles ||--o{ absences : "demande (US3)"
+  events ||--o{ change_notifications : "alertes (US6)"
+  profiles ||--o{ change_notifications : "destinataire"
+  events ||--o| event_reports : "rapport (US2)"
+  events ||--o| invoices : "facturation (US8)"
+  invoices ||--o{ invoice_lines : "lignes finales"
+  products ||--o{ recipe_ingredients : "recette (US9)"
+  ingredients ||--o{ recipe_ingredients : "composant"
+  ingredients ||--o| stock_levels : "stock (US4A, US9)"
+  ingredients ||--o{ purchase_order_lines : "achat"
+  purchase_orders ||--o{ purchase_order_lines : "contient"
+
+  profiles { uuid id PK "= auth.users.id" text first_name text last_name user_role role field_subtype field_subtype }
+  clients { uuid id PK text last_name text first_name text company text phone text email }
+  products { uuid id PK text name text category text unit bool active }
+  product_prices { uuid product_id PK numeric sale_price numeric min_price }
+  events { uuid id PK text reference UK "EV-AAAA-NNNN" event_status status uuid client_id FK date event_date time start_time time end_time text location int guest_count service_type service_type text notes }
+  quote_lines { uuid id PK uuid event_id FK uuid product_id FK text label numeric quantity int position }
+  quote_line_prices { uuid quote_line_id PK numeric unit_price }
+  audit_log { bigint id PK text table_name uuid record_id uuid event_id text field text old_value text new_value uuid changed_by timestamptz changed_at }
+  price_overrides { uuid id PK uuid event_id FK uuid quote_line_id FK uuid approved_by FK text reason timestamptz at }
+  feasibility_overrides { uuid id PK uuid event_id FK uuid approved_by FK text blocked_reason text justification timestamptz at }
+  vehicles { uuid id PK text name text plate int capacity }
+  assignments { uuid id PK uuid event_id FK uuid profile_id FK "nullable" uuid vehicle_id FK "nullable" text role_on_event }
+  absences { uuid id PK uuid profile_id FK date start_date date end_date text status "demandée, validée, refusée" uuid decided_by FK }
+  change_notifications { uuid id PK uuid event_id FK uuid recipient_id FK text field text old_value text new_value timestamptz read_at }
+  event_reports { uuid id PK uuid event_id FK uuid author_id FK text body text status "brouillon, envoyé" }
+  invoices { uuid id PK uuid event_id FK text status "à facturer, facturé" timestamptz exported_at }
+  invoice_lines { uuid id PK uuid invoice_id FK text label numeric quantity numeric unit_price }
+  ingredients { uuid id PK text name text unit numeric min_stock }
+  stock_levels { uuid ingredient_id PK numeric available }
+  recipe_ingredients { uuid product_id FK uuid ingredient_id FK numeric quantity_per_guest }
+  purchase_orders { uuid id PK text supplier text status }
+  purchase_order_lines { uuid id PK uuid purchase_order_id FK uuid ingredient_id FK numeric quantity }
+```
+
+## Choix de conception qui évitent de casser le modèle plus tard
+
+| Besoin | Choix |
+|---|---|
+| Prix et quantités de lignes (US12, US4B, US6, US8) | Quantité dans `quote_lines` (lisible par le terrain pour le menu résumé, US1) ; **prix dans `quote_line_prices`**, table séparée protégée par RLS. Idem `product_prices`. |
+| Données financières invisibles au terrain, même via l’API (US5, US1, US3) | Séparation en tables + RLS (`has_finance_access()` : admin_ceo, commercial, facturation). Pas seulement un masquage d’interface. |
+| Horaires à un seul endroit (US6-6) | `events.start_time` / `end_time` uniquement. Devis, planning et fiche les lisent ; aucune copie ailleurs. |
+| Historique de qui a modifié quoi (US6, US4A, US4B) | `audit_log` alimenté par triggers Postgres sur `events`, `quote_lines`, `quote_line_prices` : un enregistrement par champ modifié (ancienne valeur, nouvelle valeur, auteur, date). Lisible par admin_ceo et commercial seulement. |
+| Référence unique (US12) | Attribuée par la base : `reference_counters` (un compteur par année) + trigger `BEFORE INSERT`, contrainte `UNIQUE`. Le code client ne la génère jamais. |
+| Brouillon incomplet (US12-2) | Colonnes facultatives ; une contrainte `CHECK` empêche tout statut au-delà de « demande » si client, date, lieu, nombre de personnes ou type manquent (US12-3). |
+| Statuts (US12, US4A, US10) | Enum `event_status` ; règles de transition dans `src/domain/statuses.ts`. |
+| Flexi-jobs (US7, US3) | Profils comme les autres, `field_subtype = 'flexi_job'`. Leurs disponibilités passent par `absences`. |
+| Dérogations tracées (US4A, US4B) | Tables `feasibility_overrides` et `price_overrides` (qui, motif, quand). |
+
+## Rôles et accès aux données (état Phases 0-1)
+
+| Table | admin_ceo | commercial | facturation | autres rôles |
+|---|---|---|---|---|
+| profiles | tous | le sien | le sien | le sien |
+| clients, events, quote_lines | lecture/écriture | lecture/écriture | — | — |
+| quote_line_prices | lecture/écriture | lecture/écriture | — (Phase 9 : lecture) | — |
+| product_prices | lecture/écriture | lecture | lecture | — |
+| products (sans prix) | lecture/écriture | lecture | lecture | lecture |
+| audit_log | lecture | lecture | — | — |
+
+## Hypothèses
+
+- **Un seul devis par dossier, sans versions.** Les révisions sont tracées par l’historique (`audit_log`), pas par des copies du devis.
+- **« Demande » est un statut ajouté par nous** pour le brouillon. Le backlog liste Devis, Commandé, En cours, Clôturé.
+- **Le responsable_cuisine devra pouvoir modifier le prix minimum en Phase 2 (US4B).** Aujourd’hui seul admin_ceo écrit dans `product_prices` ; la politique RLS sera élargie en Phase 2.
+- **Prix minimum défini au niveau du produit** (pas de la formule ou du menu), en attendant la réponse du client (US4B).
+- **Winbooks (US8)** : l’export sera un fichier fictif. À valider avec le client : Winbooks reste-t-il l’outil de comptabilité, et quel format d’import ? Sans réponse, un export CSV générique suffit pour la démonstration.
+- **Absences (US3)** : le backlog est contradictoire (les cuisiniers encodent eux-mêmes, mais sont peu à l’aise avec le numérique). Le modèle permet les deux (saisie par l’employé ou par les RH pour lui).
+- **Recherche de la liste (US12-4)** : filtrée côté interface, suffisant pour quelques centaines de dossiers. À déplacer côté base si le volume augmente.
+- **Accueil par rôle** : une seule route `/accueil` dont les raccourcis dépendent du rôle ; `homePath()` dans `src/domain/roles.ts` permettra de séparer les pages plus tard.

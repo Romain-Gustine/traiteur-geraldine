@@ -1,0 +1,118 @@
+# Feuille de route
+
+Règle : **une user story par session**. À la fin de chaque phase, on s’arrête, on liste les tests manuels, et on valide avant la suivante.
+
+| Phase | Contenu | État |
+|---|---|---|
+| 0 | Socle, design system, connexion, seed, documentation | Fait |
+| 1 | US12 Centraliser une demande client | Fait |
+| 2 | US4B Contrôler le prix et la marge | À faire |
+| 3 | US4A Contrôler la faisabilité avant de valider un devis | À faire |
+| 4 | US7 Affecter le personnel et les véhicules | À faire |
+| 5 | US5 Consulter mon planning du jour | À faire |
+| 6 | US1 Consulter la fiche événement simplifiée | À faire |
+| 7 | US6 Modifier une commande à la dernière minute | À faire |
+| 8 | US10 Suivre l’état des événements de la semaine | À faire |
+| 9 | US8 Préparer la facturation | À faire |
+| 10 | US3 Encoder une absence | À faire |
+| 11 | US2 Rédiger un rapport d’événement | À faire |
+| 12 | US9 Calculer les achats et les préparations | À faire |
+
+> Dépendances du backlog : US4A s’appuie sur US3 et US7 s’appuie sur US3 (absences). L’ordre demandé construit d’abord les contrôles, puis les affectations ; en Phase 3 et 4 la disponibilité du personnel est donc vérifiée sur les seules affectations existantes, et les absences (US3, Phase 10) viendront s’y brancher.
+
+## Phase 2 — US4B Contrôler le prix et la marge
+- **Dépend de** : US12. **Tables à ajouter** : `price_overrides` (dérogations tracées). Élargir la RLS pour que `responsable_cuisine` modifie `product_prices.min_price`.
+- **Critères d’acceptation** :
+  - Associer à chaque produit un prix minimum, défini par le CEO ou la cuisine.
+  - Bloquer la validation d’un devis contenant une ligne sous ce minimum.
+  - Autoriser une dérogation du CEO, tracée avec son motif.
+- **À clarifier** : qui fixe le prix minimum, et à quel niveau (produit, formule, menu) ?
+
+## Phase 3 — US4A Contrôler la faisabilité avant de valider un devis
+- **Dépend de** : US12 (et US3, voir note). **Tables à ajouter** : `feasibility_overrides`, `ingredients` / `stock_levels` (articles critiques, version minimale), éventuellement `vehicles`.
+- **Critères** :
+  - À la validation, vérifier la disponibilité du personnel à la date (absences validées comprises) et le stock des articles critiques.
+  - Si une ressource manque, laisser le statut « Devis » et afficher un message qui explique pourquoi.
+  - Permettre au CEO de forcer le passage en justifiant sa décision, qui est tracée.
+  - Si tout est disponible, passer automatiquement le statut à « Commandé ».
+- **À clarifier** : qui peut forcer la validation, et quelles ressources sont « critiques » ?
+
+## Phase 4 — US7 Affecter le personnel et les véhicules une seule fois
+- **Dépend de** : US12, US3. **Tables à ajouter** : `vehicles`, `assignments`.
+- **Critères** :
+  - L’affectation apparaît sur la fiche événement et dans le planning de la personne (US1, US5).
+  - Signaler un conflit si la personne ou le véhicule est déjà affecté, ou si la personne est absente.
+  - Afficher les absences validées pendant l’affectation.
+  - Prévoir les flexi-jobs parmi les personnes affectables.
+
+## Phase 5 — US5 Consulter mon planning du jour
+- **Dépend de** : US7. **Tables** : aucune nouvelle (lecture de `assignments` et `events`, sans prix).
+- **Critères** :
+  - N’afficher que les affectations de la personne connectée.
+  - Limiter le texte, de grandes zones cliquables.
+  - Vue imprimable en un clic.
+  - Aucune donnée financière.
+
+## Phase 6 — US1 Consulter la fiche événement simplifiée
+- **Dépend de** : US7. **Tables** : aucune nouvelle ; politique RLS de lecture de `events` / `quote_lines` (sans prix) pour le maître d’hôtel.
+- **Critères** :
+  - Date, lieu, horaires, menu résumé, nombre de personnes et personnel affecté.
+  - Accessible en 2 clics maximum depuis l’accueil, y compris sur mobile.
+  - Lecture seule des informations des autres pôles.
+  - Jamais de donnée financière.
+
+## Phase 7 — US6 Modifier une commande à la dernière minute
+- **Dépend de** : US12, US4A. **Tables à ajouter** : `change_notifications`, paramètre de date limite de modification.
+- **Critères** :
+  - Modifier quantité, menu ou horaire sur la fiche d’un événement « Commandé » sans ressaisie.
+  - Alerter cuisine, logistique et RH concernés avec l’ancienne et la nouvelle valeur.
+  - Historique de qui a modifié quoi et quand (déjà alimenté par `audit_log`).
+  - Signaler un dépassement de ressources avec un message explicatif.
+  - Accord d’un responsable au-delà de la date limite.
+  - L’horaire n’existe qu’à un seul endroit.
+- **À clarifier** : date limite actuelle et exceptions.
+
+## Phase 8 — US10 Suivre l’état des événements de la semaine
+- **Dépend de** : US4A, US7. **Tables** : aucune nouvelle (calculs sur `events`, `assignments`, stock).
+- **Critères** :
+  - Date, lieu et statut de chaque événement.
+  - Indicateur vert/orange/rouge pour personnel, véhicules et stock, avec la raison de tout orange ou rouge.
+  - Fiche complète en 1 clic.
+  - Règle explicite par indicateur (ex. personnel vert si complet, orange si incomplet à J-3, rouge à J-1).
+- **À clarifier** : seuils de couleur.
+
+## Phase 9 — US8 Préparer la facturation en fin d’événement
+- **Dépend de** : US6, US2. **Tables à ajouter** : `invoices`, `invoice_lines`. RLS : lecture des prix pour `facturation`.
+- **Critères** :
+  - Tout événement « Clôturé » apparaît dans « à facturer ».
+  - Quantités et prix finaux repris sans ressaisie.
+  - Consulter le rapport d’événement (US2) avant d’émettre la facture.
+  - Export compatible Winbooks (fichier fictif).
+  - Accès aux montants réservé aux personnes habilitées.
+- **À clarifier** : Winbooks reste-t-il l’outil, et sous quel format ?
+
+## Phase 10 — US3 Encoder une absence (Should)
+- **Tables à ajouter** : `absences`.
+- **Critères** :
+  - Créer une demande avec date de début et de fin.
+  - Visible par les RH, qui valident ou refusent ; seules les absences validées bloquent les affectations.
+  - Même mécanisme pour les disponibilités des flexi-jobs.
+  - Aucun accès aux données commerciales ou financières.
+- **À clarifier** : qui encode réellement aujourd’hui ?
+
+## Phase 11 — US2 Rédiger un rapport d’événement (Should)
+- **Dépend de** : US1. **Tables à ajouter** : `event_reports`.
+- **Critères** :
+  - Création uniquement si l’événement est « En cours » ou « Clôturé ».
+  - Rapport lié à l’événement, visible du commercial et des RH.
+  - Brouillon possible, à envoyer plus tard.
+
+## Phase 12 — US9 Calculer les achats et les préparations (Should)
+- **Dépend de** : US6. **Tables à ajouter** : `ingredients`, `recipe_ingredients`, `stock_levels`, `purchase_orders`, `purchase_order_lines`.
+- **Critères** :
+  - Calcul des préparations et achats depuis les événements « Commandé », le nombre de personnes et les fiches recettes.
+  - Signaler toute recette incomplète au lieu d’un calcul partiel.
+  - Déduire le stock et signaler les produits sous le stock minimum.
+  - Transformer la liste en bon de commande fournisseur sans ressaisie.
+  - Recalculer après modification (US6) et afficher la différence.
+- **Prototype** : limité à 15-20 produits fictifs.
