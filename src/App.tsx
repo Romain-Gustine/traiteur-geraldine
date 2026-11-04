@@ -10,6 +10,7 @@ import { PlanningPage } from './features/planning/PlanningPage'
 import { SheetPage } from './features/sheet/SheetPage'
 import { NotificationsPage } from './features/notifications/NotificationsPage'
 import { CataloguePage } from './features/catalogue/CataloguePage'
+import { ChangeRequestsPage } from './features/events/ChangeRequestsPage'
 import { EventFormPage } from './features/events/EventFormPage'
 import { EventsListPage } from './features/events/EventsListPage'
 import { AppShell } from './features/layout/AppShell'
@@ -54,6 +55,9 @@ export default function App() {
                   <Route path="/dossiers" element={<EventsListPage />} />
                   <Route path="/dossiers/nouveau" element={<EventFormPage />} />
                   <Route path="/dossiers/:id" element={<EventFormPage />} />
+                </Route>
+                <Route element={<RequireModule module="modifications" />}>
+                  <Route path="/modifications" element={<ChangeRequestsPage />} />
                 </Route>
                 <Route element={<RequireModule module="catalogue" />}>
                   <Route path="/catalogue" element={<CataloguePage />} />

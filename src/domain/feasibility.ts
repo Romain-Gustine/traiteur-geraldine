@@ -62,7 +62,9 @@ const plural = (n: number, k: ResourceKind) => `${formatQuantity(n)} ${n > 1 ? R
 
 // US4A : vérifie, pour la date, personnel par type (flexi-jobs en renfort), véhicules et stock critique,
 // en cumulant tous les dossiers du jour. Ex. « Il manque 2 serveurs le 14/11 : 3 disponibles, 5 requis ».
-export function checkFeasibility(date: string, demands: readonly Demand[], supply: Supply): FeasibilityReport {
+// `focusEventId` : le dossier examiné. Un manque existant sur une ressource qu'il n'utilise pas (déjà accepté par un forçage,
+// par exemple) ne lui est pas reproché ; sans `focusEventId` (tableau de bord), tous les manques du jour sont rapportés.
+export function checkFeasibility(date: string, demands: readonly Demand[], supply: Supply, focusEventId?: string): FeasibilityReport {
   const day = formatDayMonth(date)
   const shared = demands.length > 1 ? ' (en cumulant les autres dossiers du jour)' : ''
   const total = (k: ResourceKind) => demands.reduce((s, d) => s + d.needs[k], 0)
@@ -103,6 +105,12 @@ export function checkFeasibility(date: string, demands: readonly Demand[], suppl
     if (required > it.stock) {
       shortages.push({ resource: 'article', name: it.name, missing: required - it.stock, available: it.stock, required, message: `Stock insuffisant pour « ${it.name} » le ${day} : ${formatQuantity(it.stock)} en stock, ${formatQuantity(required)} requis${shared}` })
     }
+  }
+
+  const focus = focusEventId ? demands.find((d) => d.eventId === focusEventId) : undefined
+  if (focus) {
+    const uses = (s: Shortage) => (s.resource === 'article' ? Object.entries(focus.items).some(([id, q]) => q > 0 && supply.items[id]?.name === s.name) : focus.needs[s.resource] > 0)
+    for (let i = shortages.length - 1; i >= 0; i--) if (!uses(shortages[i])) shortages.splice(i, 1)
   }
 
   const level: FeasibilityLevel = shortages.length > 0 ? 'rouge' : flexiUsed > 0 || tight ? 'orange' : 'vert'

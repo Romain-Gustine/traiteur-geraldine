@@ -21,6 +21,8 @@ const FIELD_LABELS: Record<string, string> = {
   unit_price: 'Prix unitaire (ligne de devis)',
   derogation: 'Dérogation de prix',
   forcage_faisabilite: 'Forçage de la faisabilité',
+  demande_modification: 'Demande de modification',
+  affectation: 'Affectation',
   besoin_serveur: 'Besoin en serveurs',
   besoin_cuisinier: 'Besoin en cuisiniers',
   besoin_chauffeur: 'Besoin en chauffeurs',

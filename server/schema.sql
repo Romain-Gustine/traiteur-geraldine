@@ -215,6 +215,30 @@ CREATE UNIQUE INDEX assignments_event_user_unique ON assignments (event_id, user
 CREATE UNIQUE INDEX assignments_event_vehicle_unique ON assignments (event_id, vehicle_id) WHERE vehicle_id IS NOT NULL;
 CREATE INDEX assignments_user_idx ON assignments (user_id);
 
+-- ===================== US6 : modification d'une commande =====================
+-- Paramètres modifiables sans toucher au code (ex. modification_deadline_days = 7, hypothèse tirée du site public).
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- Au-delà de la date limite, la modification d'un commercial devient une demande en attente d'accord de admin_ceo.
+CREATE TABLE change_requests (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  requested_by TEXT NOT NULL REFERENCES users (id),
+  requested_at TEXT NOT NULL,
+  payload TEXT NOT NULL,          -- JSON : le changement demandé (champs et lignes)
+  summary TEXT NOT NULL,          -- JSON : description lisible (ancienne → nouvelle valeur), prix compris : réservée aux rôles commerciaux
+  status TEXT NOT NULL DEFAULT 'en_attente' CHECK (status IN ('en_attente','acceptee','refusee')),
+  decided_by TEXT REFERENCES users (id),
+  decided_at TEXT,
+  decision_reason TEXT,
+  CHECK (status <> 'refusee' OR (decision_reason IS NOT NULL AND decision_reason <> ''))
+);
+CREATE INDEX change_requests_status_idx ON change_requests (status, requested_at);
+CREATE INDEX change_requests_event_idx ON change_requests (event_id);
+
 -- ===================== Notifications dans l'application (US6, US3, US2, US7…) =====================
 -- Pas d'e-mail : une cloche dans l'en-tête, une liste lue / non lue, un lien vers le dossier.
 -- Le texte ne contient JAMAIS de donnée financière (il peut être lu par le terrain).

@@ -36,3 +36,14 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | « Contact sur place » = champ saisi sur le dossier (nom et téléphone), distinct du client. « Remarques utiles au terrain » = le champ remarques du dossier. | Qui est le contact sur place le plus souvent ? Faut-il un champ « accès / parking » distinct ? |
 | Le menu résumé reprend les lignes du devis (libellé et quantité), sans prix. | — |
 | « Démarrer l'événement » : maître d'hôtel affecté ou administrateur, le jour J seulement. « Clôturer » : maître d'hôtel affecté, commercial ou administrateur. À la clôture, la facturation reçoit une notification. | Un événement sur deux jours (mariage, minuit passé) se clôture-t-il le lendemain ? |
+
+## US6 — Modifier une commande à la dernière minute
+| Hypothèse | Question à poser au client |
+|---|---|
+| Date limite de modification directe : **J-7** (tirée du site public, qui annonce des modifications possibles jusqu'à une semaine avant). Elle est stockée dans la table `settings` (`modification_deadline_days`), donc modifiable sans toucher au code. | Quelle est la vraie date limite, et quelles exceptions existent (client fidèle, petite modification) ? |
+| Au-delà de J-7, la modification d'un commercial devient une **demande en attente** : l'administrateur l'accepte (elle s'applique) ou la refuse avec un motif. Les modifications de l'administrateur s'appliquent directement, toujours tracées. | Un autre responsable que le CEO peut-il donner l'accord (responsable cuisine, RH) ? |
+| Modifiable après commande : nombre de personnes, heure de début et de fin, lieu, quantités, prix et lignes du devis (ajout, retrait). **La date de l'événement ne se modifie pas** ici (c'est un nouveau contrôle de faisabilité complet). | Faut-il pouvoir déplacer la date d'un événement commandé ? |
+| Un prix modifié reste soumis au prix minimum. Seul l'administrateur peut passer outre, avec un motif tracé (une dérogation « après validation »). | — |
+| Prévenus : responsable cuisine et RH (tous les changements, sans prix) ; employés affectés (horaire et lieu seulement). Les prix ne figurent jamais dans une notification. | Le commercial doit-il aussi être prévenu quand le CEO modifie un de ses dossiers ? |
+| Un dépassement de ressources après modification **ne bloque pas** : un message explicatif s'affiche sur la fiche du dossier et le tableau de bord le signale. Les besoins en ressources suivent le nombre de personnes tant que personne ne les a modifiés à la main. | — |
+| Un manque de ressources déjà accepté par un forçage ne bloque pas la validation d'un autre dossier du même jour qui n'utilise pas cette ressource. | — |

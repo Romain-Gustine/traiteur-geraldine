@@ -7,12 +7,13 @@ import { createEvent, getEvent, setEventStatus, updateEvent, type EventRecord } 
 import { checkPrepareQuote, getMissingFields, REQUIRED_FIELD_LABELS, type RequiredField } from '../../domain/eventRules'
 import { formatDate, formatTime } from '../../domain/format'
 import { SERVICE_TYPES, SERVICE_TYPE_LABELS } from '../../domain/serviceTypes'
-import { isEditableInPhase1 } from '../../domain/statuses'
+import { isEditableInPhase1, STATUS_LABELS } from '../../domain/statuses'
 import { Button, Card, Input, Select, StatusBadge, Textarea, useToast } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { ClientPicker } from './ClientPicker'
 import { emptyForm, formFromEvent, toDraft, toEventInput, type FormState } from './formState'
 import { HistoryPanel } from './HistoryPanel'
+import { ModifyOrderPanel } from './ModifyOrderPanel'
 import { NeedsPanel } from './NeedsPanel'
 import { QuotePanel } from './QuotePanel'
 import { ValidationPanel } from './ValidationPanel'
@@ -45,6 +46,15 @@ export function EventFormPage() {
       .catch(() => toast.error('Impossible de charger ce dossier.'))
       .finally(() => setLoading(false))
   }, [id, toast])
+
+  // Recharge le dossier après une modification de commande (US6) : horaires, lieu et nombre de personnes à jour partout.
+  const reload = async () => {
+    if (!id) return
+    const fresh = await getEvent(id)
+    setEvent(fresh)
+    if (fresh) setForm(formFromEvent(fresh))
+    setHistoryKey((k) => k + 1)
+  }
 
   const set = (k: keyof FormState) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
   const status = event?.status ?? 'demande'
@@ -128,7 +138,7 @@ export function EventFormPage() {
 
       {!editable && (
         <p className="rounded-ui border border-line bg-surface px-4 py-3 text-muted">
-          Ce dossier est au statut « {event?.status} » : sa modification arrivera dans une prochaine version.
+          Ce dossier est au statut « {STATUS_LABELS[status]} » : les informations ci-dessous sont en lecture seule.{status === 'commande' ? ' Utilisez « Modifier la commande » plus bas pour les changer.' : ''}
         </p>
       )}
 
@@ -176,7 +186,7 @@ export function EventFormPage() {
         )}
       </Card>
 
-      {event && (event.status === 'devis' || event.status === 'commande') && (
+      {event && event.status !== 'demande' && (
         <>
           <Card title="Récapitulatif repris dans le devis">
             <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
@@ -188,7 +198,8 @@ export function EventFormPage() {
             </dl>
           </Card>
           <QuotePanel eventId={event.id} guestCount={event.guestCount} readOnly={event.status !== 'devis'} onChanged={() => setHistoryKey((k) => k + 1)} />
-          <NeedsPanel eventId={event.id} guestCount={event.guestCount} readOnly={false} refreshKey={historyKey} onSaved={() => setHistoryKey((k) => k + 1)} />
+          {event.status === 'commande' && <ModifyOrderPanel event={event} refreshKey={historyKey} onChanged={reload} />}
+          <NeedsPanel eventId={event.id} guestCount={event.guestCount} readOnly={event.status !== 'devis' && event.status !== 'commande'} refreshKey={historyKey} onSaved={() => setHistoryKey((k) => k + 1)} />
           {event.status === 'devis' && (
             <ValidationPanel
               eventId={event.id}

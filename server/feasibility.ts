@@ -61,5 +61,5 @@ export function demandsFor(db: Db, date: string, alsoEventId?: string): Demand[]
 // Rapport de faisabilité d'un dossier (null si la date n'est pas encore connue).
 export function feasibilityFor(db: Db, e: EventForFeasibility): FeasibilityReport | null {
   if (!e.event_date) return null
-  return checkFeasibility(e.event_date, demandsFor(db, e.event_date, e.id), supplyFor(db, e.event_date))
+  return checkFeasibility(e.event_date, demandsFor(db, e.event_date, e.id), supplyFor(db, e.event_date), e.id)
 }

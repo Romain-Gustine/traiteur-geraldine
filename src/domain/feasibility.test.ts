@@ -66,6 +66,17 @@ describe('US4A : contrôle de faisabilité', () => {
   })
 })
 
+describe('US4A : manque existant et dossier qui n’utilise pas la ressource', () => {
+  it('ne reproche pas au dossier examiné un manque sur une ressource dont il n’a pas besoin', () => {
+    const forced = { ...demand('A', 20, { chaises: 120 }) }
+    const other = { ...demand('B', 20), needs: { serveur: 1, cuisinier: 1, chauffeur: 1, vehicule: 1 } }
+    const all = checkFeasibility('2026-11-14', [forced, other], supply())
+    expect(all.shortages).toHaveLength(1) // vue du tableau de bord : le manque du jour est rapporté
+    expect(checkFeasibility('2026-11-14', [forced, other], supply(), 'B').shortages).toEqual([])
+    expect(checkFeasibility('2026-11-14', [forced, other], supply(), 'A').shortages).toHaveLength(1)
+  })
+})
+
 describe('US4A : contrôle intégré à la validation de commande', () => {
   const lines = [{ id: 'l', label: 'Buffet', unitPrice: 25, minPrice: 20, override: null }]
   const event = { startTime: '12:00', endTime: '16:00' }

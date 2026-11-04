@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { checkPrepareQuote } from '../../src/domain/eventRules.ts'
-import { formatEuro } from '../../src/domain/format.ts'
+import { formatEuro, todayIso } from '../../src/domain/format.ts'
+import { daysBeforeEvent, MODE_EXPLANATION, modificationMode } from '../../src/domain/modification.ts'
 import { RESOURCE_KINDS, sameNeeds, suggestNeeds, type ResourceNeeds } from '../../src/domain/feasibility.ts'
 import { FEASIBILITY_CHECK_ID, validateOrder, type OrderContext } from '../../src/domain/orderValidation.ts'
 import { isBelowMin, isBlockingStatus, linePriceStatus, type PricedLine } from '../../src/domain/pricing.ts'
@@ -9,6 +10,8 @@ import { SERVICE_TYPES } from '../../src/domain/serviceTypes.ts'
 import { canTransition, isEditableInPhase1 } from '../../src/domain/statuses.ts'
 import { MANAGERS, requireRole } from '../auth.ts'
 import { feasibilityFor, loadItemNeeds, loadNeeds } from '../feasibility.ts'
+import { applyChangeset, checkTouchedLines, deadlineDays, describeChangeset, ModificationError, parseChangeset } from '../modifications.ts'
+import { notify, usersWithRole } from '../notify.ts'
 import type { Db } from '../db.ts'
 import { newId, nowIso } from '../db.ts'
 import { audit, auditDiff, insertEvent, type EventFields } from '../repo.ts'
@@ -388,6 +391,65 @@ export function eventRoutes(db: Db) {
       }
     })()
     res.json(toEvent(find(e.id)!))
+  })
+
+  // ---------- Modifier une commande à la dernière minute (US6) ----------
+  // Mode de modification pour l'utilisateur : directe (jusqu'à la date limite, ou toujours pour admin_ceo) ou demande en attente.
+  const modificationInfo = (e: EventRow, role: string) => {
+    const deadline = deadlineDays(db)
+    const days = e.event_date ? daysBeforeEvent(e.event_date, todayIso()) : 0
+    const mode = e.status !== 'commande' || days < 0 ? ('refuse' as const) : modificationMode(role, days, deadline)
+    return { mode, daysBefore: days, deadlineDays: deadline, explanation: MODE_EXPLANATION[mode](days, deadline) }
+  }
+
+  r.get('/:id/modification', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    const info = modificationInfo(e, req.user!.role)
+    const pending = db
+      .prepare("SELECT c.id, c.summary, c.requested_at, u.first_name || ' ' || u.last_name AS requester FROM change_requests c JOIN users u ON u.id = c.requested_by WHERE c.event_id = ? AND c.status = 'en_attente' ORDER BY c.requested_at")
+      .all(e.id) as { id: string; summary: string; requested_at: string; requester: string }[]
+    // US6-4 : dépassement de ressources = message explicatif sur la fiche (jamais bloquant pour une commande existante).
+    const report = e.status === 'commande' || e.status === 'en_cours' ? feasibilityFor(db, e) : null
+    const forced = db.prepare('SELECT o.justification, o.at, u.first_name || \' \' || u.last_name AS by FROM feasibility_overrides o JOIN users u ON u.id = o.approved_by WHERE o.event_id = ? ORDER BY o.at DESC LIMIT 1').get(e.id) as { justification: string; at: string; by: string } | undefined
+    res.json({
+      ...info,
+      pending: pending.map((p) => ({ id: p.id, lines: JSON.parse(p.summary) as string[], requestedBy: p.requester, requestedAt: p.requested_at })),
+      warnings: report?.messages ?? [],
+      forced: forced ? { justification: forced.justification, at: forced.at, by: forced.by } : null,
+    })
+  })
+
+  r.post('/:id/modify', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    if (e.status !== 'commande') return void res.status(409).json({ error: 'Seul un dossier au statut Commandé se modifie ici : un devis se modifie directement dans le devis.' })
+    const info = modificationInfo(e, req.user!.role)
+    if (info.mode === 'refuse') return void res.status(409).json({ error: info.daysBefore < 0 ? 'L’événement est passé : sa commande ne peut plus être modifiée.' : info.explanation })
+    try {
+      const cs = parseChangeset(db, e, req.body)
+      if (info.mode === 'direct') {
+        const priceReason = req.user!.role === 'admin_ceo' ? str(req.body?.priceOverrideReason) : null
+        const result = applyChangeset(db, e, cs, req.user!.id, { priceOverrideReason: priceReason })
+        const fresh = find(e.id)!
+        return void res.json({ applied: true, changes: result.changes.map((c) => c.financialText ?? c.text), notified: result.notified, warnings: feasibilityFor(db, fresh)?.messages ?? [] })
+      }
+      // Au-delà de la date limite : demande en attente (les contrôles de prix s'appliquent déjà à la demande).
+      const described = describeChangeset(db, e, cs)
+      if (described.length === 0) throw new ModificationError(422, 'Ces valeurs sont déjà celles du dossier : aucune modification à enregistrer.')
+      checkTouchedLines(db, cs, false)
+      const id = newId()
+      const lines = described.map((c) => c.financialText ?? c.text)
+      db.transaction(() => {
+        db.prepare('INSERT INTO change_requests (id, event_id, requested_by, requested_at, payload, summary) VALUES (?,?,?,?,?,?)').run(id, e.id, req.user!.id, nowIso(), JSON.stringify(cs), JSON.stringify(lines))
+        audit(db, 'change_requests', id, e.id, 'demande_modification', null, `en attente : ${lines.join(' ; ')}`, req.user!.id)
+        notify(db, usersWithRole(db, 'admin_ceo'), e.id, 'demande_modification', `Demande de modification à valider : ${e.reference}`, [`${req.user!.firstName} ${req.user!.lastName} demande une modification à ${info.daysBefore} jour${info.daysBefore > 1 ? 's' : ''} de l’événement. Ouvrez « Demandes de modification » pour l’accepter ou la refuser.`])
+      })()
+      res.status(202).json({ applied: false, requestId: id, changes: lines })
+    } catch (err) {
+      if (err instanceof ModificationError) return void res.status(err.status).json({ error: err.message, details: err.details })
+      throw err
+    }
   })
 
   // ---------- Historique ----------
