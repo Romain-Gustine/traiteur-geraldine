@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react'
+import { listAuditForEvent, type AuditEntry } from '../../data/auditLog'
+import { formatDateTime } from '../../domain/format'
+import { Card } from '../../ui'
+
+const FIELD_LABELS: Record<string, string> = {
+  status: 'Statut',
+  client_id: 'Client',
+  event_date: 'Date',
+  start_time: 'Heure de début',
+  end_time: 'Heure de fin',
+  location: 'Lieu',
+  guest_count: 'Nombre de personnes',
+  service_type: 'Type de prestation',
+  notes: 'Remarques',
+  quantity: 'Quantité (ligne de devis)',
+  label: 'Libellé (ligne de devis)',
+  unit_price: 'Prix unitaire (ligne de devis)',
+}
+
+// Historique : qui a modifié quoi, et quand (lisible par admin_ceo et commercial).
+export function HistoryPanel({ eventId, refreshKey }: { eventId: string; refreshKey: number }) {
+  const [entries, setEntries] = useState<AuditEntry[] | null>(null)
+
+  useEffect(() => {
+    listAuditForEvent(eventId).then(setEntries).catch(() => setEntries([]))
+  }, [eventId, refreshKey])
+
+  const visible = (entries ?? []).filter((e) => !['id', 'created_by', 'created_at', 'reference', 'event_id', 'product_id', 'position'].includes(e.field))
+
+  return (
+    <Card title="Historique des modifications">
+      {entries === null ? (
+        <p className="text-muted">Chargement…</p>
+      ) : visible.length === 0 ? (
+        <p className="text-muted">Aucune modification enregistrée pour l’instant.</p>
+      ) : (
+        <ul className="divide-y divide-line text-sm">
+          {visible.map((e) => (
+            <li key={e.id} className="py-2">
+              <span className="text-muted">{formatDateTime(e.changedAt)}</span> — <span className="font-medium">{FIELD_LABELS[e.field] ?? e.field}</span>
+              {e.oldValue !== null || e.newValue !== null ? (
+                <span> : {e.oldValue ?? '(vide)'} → {e.newValue ?? '(vide)'}</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}

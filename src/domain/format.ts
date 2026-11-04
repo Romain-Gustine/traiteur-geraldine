@@ -39,3 +39,9 @@ export function todayIso(now: Date = new Date()): string {
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now)
   return p
 }
+
+// Saisie décimale belge : « 12,5 » ou « 12.5 » → 12.5 ; texte invalide → NaN.
+export function parseDecimal(value: string): number {
+  const v = value.trim().replace(/\s/g, '').replace(',', '.')
+  return v === '' ? NaN : Number(v)
+}

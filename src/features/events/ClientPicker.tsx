@@ -1,0 +1,120 @@
+import { useEffect, useState } from 'react'
+import { Search, UserPlus } from 'lucide-react'
+import { createClientRecord, searchClients, type Client } from '../../data/clients'
+import { isValidEmail } from '../../domain/eventRules'
+import { Button, Input, useToast } from '../../ui'
+
+type Props = {
+  selected: Client | null
+  onSelect: (client: Client | null) => void
+  missing: boolean
+  disabled?: boolean
+}
+
+const blank = { lastName: '', firstName: '', company: '', phone: '', email: '' }
+
+// US12-1 : retrouver un client existant ou en créer un, sans le retaper à chaque dossier.
+export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
+  const toast = useToast()
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<Client[]>([])
+  const [creating, setCreating] = useState(false)
+  const [form, setForm] = useState(blank)
+  const [errors, setErrors] = useState<Partial<Record<keyof typeof blank, string>>>({})
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (selected || creating) return
+    const t = setTimeout(() => {
+      searchClients(query).then(setResults).catch(() => toast.error('La recherche de clients a échoué. Réessayez dans un instant.'))
+    }, 250)
+    return () => clearTimeout(t)
+  }, [query, selected, creating, toast])
+
+  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  const saveNew = async () => {
+    const next: typeof errors = {}
+    if (!form.lastName.trim()) next.lastName = 'Indiquez le nom du client.'
+    if (!form.firstName.trim()) next.firstName = 'Indiquez le prénom du client.'
+    if (form.email.trim() && !isValidEmail(form.email)) next.email = 'Cette adresse e-mail semble incomplète (exemple : nom@societe.be).'
+    setErrors(next)
+    if (Object.keys(next).length > 0) return
+    setSaving(true)
+    try {
+      const client = await createClientRecord({
+        lastName: form.lastName.trim(),
+        firstName: form.firstName.trim(),
+        company: form.company.trim() || null,
+        phone: form.phone.trim() || null,
+        email: form.email.trim() || null,
+      })
+      toast.success('Le nouveau client a été enregistré.')
+      setCreating(false)
+      setForm(blank)
+      onSelect(client)
+    } catch {
+      toast.error('Impossible d’enregistrer ce client. Vérifiez que son adresse e-mail n’existe pas déjà.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (selected) {
+    return (
+      <div className={`rounded-ui border p-4 ${missing ? 'border-warn' : 'border-line'}`}>
+        <p className="font-medium">{selected.firstName} {selected.lastName}{selected.company ? ` — ${selected.company}` : ''}</p>
+        <p className="text-muted">{[selected.phone, selected.email].filter(Boolean).join(' · ') || 'Pas de coordonnées enregistrées'}</p>
+        {!disabled && <Button className="mt-3" onClick={() => onSelect(null)}>Choisir un autre client</Button>}
+      </div>
+    )
+  }
+
+  if (creating) {
+    return (
+      <div className="space-y-4 rounded-ui border border-line p-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="Nom" required value={form.lastName} onChange={set('lastName')} error={errors.lastName} />
+          <Input label="Prénom" required value={form.firstName} onChange={set('firstName')} error={errors.firstName} />
+          <Input label="Société" hint="Facultatif" value={form.company} onChange={set('company')} />
+          <Input label="Téléphone" type="tel" value={form.phone} onChange={set('phone')} />
+          <Input label="Adresse e-mail" type="email" value={form.email} onChange={set('email')} error={errors.email} />
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={saveNew} loading={saving}>Enregistrer ce client</Button>
+          <Button variant="ghost" onClick={() => setCreating(false)}>Annuler</Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className={`space-y-3 rounded-ui border p-4 ${missing ? 'border-warn border-dashed' : 'border-line'}`}>
+      <Input
+        label="Rechercher un client existant"
+        hint="Tapez un nom, un prénom, une société ou une adresse e-mail."
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Exemple : Martin"
+        disabled={disabled}
+      />
+      <ul className="max-h-60 divide-y divide-line overflow-auto rounded-ui border border-line">
+        {results.length === 0 && <li className="px-3 py-3 text-muted"><Search className="mr-2 inline h-4 w-4" aria-hidden />Aucun client trouvé.</li>}
+        {results.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => onSelect(c)} className="min-h-11 w-full px-3 py-2 text-left hover:bg-accent-soft">
+              <span className="font-medium">{c.firstName} {c.lastName}</span>
+              {c.company && <span className="text-muted"> — {c.company}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!disabled && (
+        <Button icon={<UserPlus className="h-5 w-5" aria-hidden />} onClick={() => setCreating(true)}>
+          Créer un nouveau client
+        </Button>
+      )}
+      {missing && <p className="text-sm text-warn">À compléter avant de préparer le devis.</p>}
+    </div>
+  )
+}

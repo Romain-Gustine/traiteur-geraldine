@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrepareQuote, getMissingFields, isValidEmail, type EventDraft } from './eventRules'
-import { formatDate, formatEuro, formatTime } from './format'
+import { matchesSearch, matchesStatus, sortByDate } from './eventSearch'
+import { formatDate, formatEuro, formatTime, parseDecimal } from './format'
 import { isValidLine, lineSubtotal, quoteTotal } from './quote'
 import { formatReference, isValidReference, parseReference } from './reference'
 import { canAccessModule, modulesForRole } from './roles'
@@ -102,4 +103,38 @@ describe('Formats belges', () => {
   it('date JJ/MM/AAAA', () => expect(formatDate('2026-11-04')).toBe('04/11/2026'))
   it('heure 24 h', () => expect(formatTime('15:30:00')).toBe('15:30'))
   it('euros avec virgule', () => expect(formatEuro(1234.5).replace(/\s/g, ' ')).toMatch(/^1 234,50 €$/))
+})
+
+describe('US12-4 recherche, filtre et tri', () => {
+  const ev = { reference: 'EV-2026-0003', status: 'devis' as const, eventDate: '2026-11-20', clientName: 'Élodie Martin Brasserie du Parc' }
+  it('trouve par nom de client sans tenir compte des accents ni de la casse', () => {
+    expect(matchesSearch(ev, 'elodie')).toBe(true)
+    expect(matchesSearch(ev, 'BRASSERIE')).toBe(true)
+    expect(matchesSearch(ev, 'dupont')).toBe(false)
+  })
+  it('trouve par référence et par date JJ/MM/AAAA (partielle acceptée)', () => {
+    expect(matchesSearch(ev, 'EV-2026-0003')).toBe(true)
+    expect(matchesSearch(ev, '20/11/2026')).toBe(true)
+    expect(matchesSearch(ev, '20/11')).toBe(true)
+  })
+  it('recherche vide = tout', () => expect(matchesSearch(ev, '  ')).toBe(true))
+  it('filtre par statut', () => {
+    expect(matchesStatus(ev, 'devis')).toBe(true)
+    expect(matchesStatus(ev, 'demande')).toBe(false)
+    expect(matchesStatus(ev, 'tous')).toBe(true)
+  })
+  it('trie par date, brouillons sans date en dernier', () => {
+    const list = [{ eventDate: null }, { eventDate: '2026-12-01' }, { eventDate: '2026-11-01' }]
+    expect(sortByDate(list, 'asc').map((e) => e.eventDate)).toEqual(['2026-11-01', '2026-12-01', null])
+    expect(sortByDate(list, 'desc').map((e) => e.eventDate)).toEqual(['2026-12-01', '2026-11-01', null])
+  })
+})
+
+describe('Saisie décimale', () => {
+  it('accepte la virgule belge', () => {
+    expect(parseDecimal('12,5')).toBe(12.5)
+    expect(parseDecimal(' 8.25 ')).toBe(8.25)
+    expect(parseDecimal('abc')).toBeNaN()
+    expect(parseDecimal('')).toBeNaN()
+  })
 })

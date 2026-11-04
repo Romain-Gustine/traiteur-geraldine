@@ -1,0 +1,109 @@
+@import 'tailwindcss';
+
+/* ------------------------------------------------------------------
+   Design tokens : TOUT se change ici (couleurs, polices, rayons, espacements).
+   ------------------------------------------------------------------ */
+:root {
+  /* Surfaces et texte */
+  --c-page: #faf8f4; /* fond ivoire */
+  --c-surface: #ffffff;
+  --c-ink: #2b2a28; /* texte anthracite */
+  --c-muted: #6f6a63; /* texte secondaire */
+  --c-line: #e7e2da; /* bordures fines */
+
+  /* Accent unique (repli : vert sauge profond ; à remplacer par la couleur du logo) */
+  --c-accent: #4f5d4a;
+  --c-accent-hover: #3f4b3b;
+  --c-accent-contrast: #ffffff;
+  --c-accent-soft: #eef0ec;
+
+  /* Doré discret : filets et détails uniquement, jamais du texte */
+  --c-gold: #b8975a;
+
+  /* Statuts (toujours accompagnés d'un libellé) */
+  --c-ok: #2f5d3a;
+  --c-ok-bg: #e6efe4;
+  --c-warn: #7a4e0c;
+  --c-warn-bg: #f5e9d0;
+  --c-danger: #8f2f29;
+  --c-danger-bg: #f5e1de;
+  --c-info: #4a4a46;
+  --c-info-bg: #eeebe5;
+
+  /* Polices */
+  --f-display: 'Cormorant Garamond', Georgia, serif;
+  --f-body: 'Jost', system-ui, sans-serif;
+
+  /* Rayons, ombres, espacements */
+  --r-ui: 8px;
+  --shadow-soft: 0 1px 2px rgb(43 42 40 / 0.05), 0 2px 8px rgb(43 42 40 / 0.04);
+  --tap: 44px; /* zone cliquable minimale */
+  --tap-primary-mobile: 56px;
+  --sidebar-w: 16rem;
+}
+
+@theme inline {
+  --color-page: var(--c-page);
+  --color-surface: var(--c-surface);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-line: var(--c-line);
+  --color-accent: var(--c-accent);
+  --color-accent-hover: var(--c-accent-hover);
+  --color-accent-contrast: var(--c-accent-contrast);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-gold: var(--c-gold);
+  --color-ok: var(--c-ok);
+  --color-ok-bg: var(--c-ok-bg);
+  --color-warn: var(--c-warn);
+  --color-warn-bg: var(--c-warn-bg);
+  --color-danger: var(--c-danger);
+  --color-danger-bg: var(--c-danger-bg);
+  --color-info: var(--c-info);
+  --color-info-bg: var(--c-info-bg);
+  --font-display: var(--f-display);
+  --font-sans: var(--f-body);
+  --radius-ui: var(--r-ui);
+  --shadow-soft: var(--shadow-soft);
+}
+
+html {
+  font-family: var(--f-body);
+  background: var(--c-page);
+  color: var(--c-ink);
+}
+
+/* Corps de texte : 17 px sur mobile, 16 px à partir des écrans moyens */
+body {
+  font-size: 17px;
+  line-height: 1.55;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+@media (min-width: 768px) {
+  body {
+    font-size: 16px;
+  }
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--f-display);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
+}
+
+/* Focus clavier toujours visible */
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
