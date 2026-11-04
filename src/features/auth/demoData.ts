@@ -1,7 +1,7 @@
 // Comptes de démonstration : données exclusivement fictives.
 // Partagé entre le script de seed (Node) et le bloc « Comptes de démonstration » (mode développement uniquement).
 
-import type { FieldSubtype, Role } from '../../domain/roles'
+import type { FieldSubtype, Role } from '../../domain/roles.ts'
 
 export type DemoAccount = {
   email: string
