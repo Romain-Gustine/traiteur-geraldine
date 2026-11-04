@@ -99,6 +99,18 @@ const CREW: Record<string, { w: number; c: number; d: number; v: number; mh?: nu
   sun_livraison: { w: 0, c: 1, d: 1, v: 1 },
 }
 
+// US1 : contact sur place (fictif) de quelques dossiers.
+const CONTACTS: Record<string, string> = {
+  cmd_dejeuner: 'Secrétariat de direction — 0470 55 05 05',
+  cmd_melin: 'Mme Dupuis (mariée) — 0470 55 01 01',
+  cmd_liege: 'Accueil de la Fondation — 0470 55 04 04',
+  en_cours_fleurus: 'Mme Pirotte, économe — 0470 11 22 13',
+  sat_mariage: 'M. Vandenberghe — 0470 55 02 02',
+  sat_entreprise: 'Accueil du cabinet — 0470 55 06 06',
+  sun_mariage: 'Mme Fontaine — 0470 55 03 03',
+  sun_buffet: 'M. Marchal, gérant — 0470 55 07 07',
+}
+
 const cents = (euros: number) => Math.round(euros * 100)
 
 export type SeedContext = {
@@ -195,7 +207,7 @@ function seedEvents(ctx: SeedContext) {
         guest_count: s.guests,
         service_type: s.type,
         notes: s.notes ?? null,
-        onsite_contact: s.contact ?? null,
+        onsite_contact: s.contact ?? CONTACTS[s.key] ?? null,
       },
       s.status,
       commercialId,

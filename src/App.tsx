@@ -7,6 +7,7 @@ import { AssignmentDetailPage } from './features/assignments/AssignmentDetailPag
 import { AssignmentsPage } from './features/assignments/AssignmentsPage'
 import { WeekPlanningPage } from './features/assignments/WeekPlanningPage'
 import { PlanningPage } from './features/planning/PlanningPage'
+import { SheetPage } from './features/sheet/SheetPage'
 import { NotificationsPage } from './features/notifications/NotificationsPage'
 import { CataloguePage } from './features/catalogue/CataloguePage'
 import { EventFormPage } from './features/events/EventFormPage'
@@ -36,6 +37,9 @@ export default function App() {
                 <Route element={<RequireModule module="affectations" />}>
                   <Route path="/affectations" element={<AssignmentsPage />} />
                   <Route path="/affectations/:id" element={<AssignmentDetailPage />} />
+                </Route>
+                <Route element={<RequireModule module="fiche_evenement" />}>
+                  <Route path="/fiche/:id" element={<SheetPage />} />
                 </Route>
                 <Route element={<RequireModule module="planning" />}>
                   <Route path="/planning" element={<PlanningPage />} />

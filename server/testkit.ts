@@ -54,3 +54,19 @@ export const ALL_ROLES = [
   ['employe_terrain', 'chauffeur'],
   ['facturation', undefined],
 ] as const
+
+// Crée par l'API un dossier prêt-à-l'emploi au statut Commandé (devis d'une ligne conforme au prix minimum).
+export async function createOrderedEvent(t: TestApi, date: string, opts: { start?: string; end?: string; guests?: number; price?: number; productName?: string; withNeeds?: boolean } = {}): Promise<string> {
+  const commercial = await t.loginAs(t.emailOf('commercial'))
+  const client = t.db.prepare('SELECT id FROM clients LIMIT 1').get() as { id: string }
+  const guests = opts.guests ?? 20
+  const e = (await t.call('POST', '/api/events', { clientId: client.id, eventDate: date, startTime: opts.start ?? '12:00', endTime: opts.end ?? '16:00', location: 'Rue Test 9, 1000 Bruxelles', guestCount: guests, serviceType: 'buffet_froid' }, commercial)).body
+  await t.call('POST', `/api/events/${e.id}/status`, { status: 'devis' }, commercial)
+  const p = (await t.call('GET', '/api/products', undefined, commercial)).body.find((x: any) => x.name === (opts.productName ?? 'Buffet froid classique'))
+  await t.call('POST', `/api/events/${e.id}/lines`, { productId: p.id, quantity: guests, unitPrice: opts.price ?? 24 }, commercial)
+  // Par défaut, aucun besoin en ressources : ces dossiers servent à tester autre chose que la faisabilité.
+  if (!opts.withNeeds) await t.call('PUT', `/api/events/${e.id}/needs`, { needs: { serveur: 0, cuisinier: 0, chauffeur: 0, vehicule: 0 } }, commercial)
+  const v = await t.call('POST', `/api/events/${e.id}/validate`, {}, commercial)
+  expect(v.status, JSON.stringify(v.body)).toBe(200)
+  return e.id as string
+}

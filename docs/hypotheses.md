@@ -28,3 +28,11 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | Le véhicule n'est montré qu'aux chauffeurs (tous les véhicules de l'événement). | Un véhicule est-il attribué à un chauffeur précis ? |
 | Le « nom de l'événement » est composé : type de prestation · entreprise (ou nom) du client. | Quel nom les équipes utilisent-elles pour reconnaître un événement ? |
 | L'itinéraire est un lien vers l'application de cartes de l'appareil (aucun service intégré). | — |
+
+## US1 — Fiche événement simplifiée (et démarrer / clôturer)
+| Hypothèse | Question à poser au client |
+|---|---|
+| La fiche n'existe que pour un événement confirmé (Commandé, En cours ou Clôturé). Tous les rôles internes la lisent ; un employé de terrain seulement si son affectation existe. | Le terrain doit-il voir les événements non encore confirmés ? |
+| « Contact sur place » = champ saisi sur le dossier (nom et téléphone), distinct du client. « Remarques utiles au terrain » = le champ remarques du dossier. | Qui est le contact sur place le plus souvent ? Faut-il un champ « accès / parking » distinct ? |
+| Le menu résumé reprend les lignes du devis (libellé et quantité), sans prix. | — |
+| « Démarrer l'événement » : maître d'hôtel affecté ou administrateur, le jour J seulement. « Clôturer » : maître d'hôtel affecté, commercial ou administrateur. À la clôture, la facturation reçoit une notification. | Un événement sur deux jours (mariage, minuit passé) se clôture-t-il le lendemain ? |

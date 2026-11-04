@@ -76,6 +76,7 @@ export function AssignmentDetailPage() {
         <p className="text-muted">{formatWeekdayShort(e.eventDate)} · {formatTime(e.startTime)}–{formatTime(e.endTime)} · {e.guestCount} personnes</p>
         <h1 className="text-4xl">{e.title}</h1>
         <p className="text-muted">{e.reference} · {e.location}</p>
+        <Link to={`/fiche/${e.id}`} className="inline-flex min-h-11 items-center text-accent underline">Voir la fiche de l’événement</Link>
       </div>
 
       <Card title="Couverture du besoin"><CoverageChips lines={data.coverage} /></Card>

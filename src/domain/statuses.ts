@@ -16,11 +16,12 @@ export const STATUS_LABELS: Record<EventStatus, string> = {
 export const MANIPULABLE_STATUSES: readonly EventStatus[] = ['demande', 'devis']
 
 // US12-3 : Demande → Devis. US4B : Devis → Commandé, uniquement par l'action « Valider la commande » (orderValidation.ts).
+// US1 / US2 : Commandé → En cours (« Démarrer l'événement »), En cours → Clôturé (« Clôturer »).
 const ALLOWED_TRANSITIONS: Record<EventStatus, readonly EventStatus[]> = {
   demande: ['devis'],
   devis: ['commande'],
-  commande: [],
-  en_cours: [],
+  commande: ['en_cours'],
+  en_cours: ['cloture'],
   cloture: [],
 }
 
@@ -32,4 +33,24 @@ export function canTransition(from: EventStatus, to: EventStatus): boolean {
 // US12 : un dossier n'est modifiable en Phase 1 que dans un statut manipulable.
 export function isEditableInPhase1(status: EventStatus): boolean {
   return MANIPULABLE_STATUSES.includes(status)
+}
+
+// ---------- Démarrer et clôturer un événement (règles transverses) ----------
+export type LifecycleCheck = { ok: true } | { ok: false; reason: string }
+
+// « Démarrer l'événement » (Commandé → En cours) : maître d'hôtel affecté ou admin_ceo, le jour J.
+export function checkStart(p: { role: string; assignedAsMaitreHotel: boolean; status: EventStatus; eventDate: string | null; today: string }): LifecycleCheck {
+  if (p.status !== 'commande') return { ok: false, reason: 'Seul un événement au statut Commandé peut être démarré.' }
+  if (p.role !== 'admin_ceo' && !(p.role === 'maitre_hotel' && p.assignedAsMaitreHotel)) {
+    return { ok: false, reason: 'Seuls le maître d’hôtel affecté à cet événement et l’administrateur peuvent le démarrer.' }
+  }
+  if (p.eventDate !== p.today) return { ok: false, reason: 'L’événement ne peut être démarré que le jour J.' }
+  return { ok: true }
+}
+
+// « Clôturer » (En cours → Clôturé) : maître d'hôtel affecté, commercial ou admin_ceo.
+export function checkClose(p: { role: string; assignedAsMaitreHotel: boolean; status: EventStatus }): LifecycleCheck {
+  if (p.status !== 'en_cours') return { ok: false, reason: 'Seul un événement En cours peut être clôturé.' }
+  const allowed = p.role === 'admin_ceo' || p.role === 'commercial' || (p.role === 'maitre_hotel' && p.assignedAsMaitreHotel)
+  return allowed ? { ok: true } : { ok: false, reason: 'Seuls le maître d’hôtel affecté, le commercial et l’administrateur peuvent clôturer cet événement.' }
 }

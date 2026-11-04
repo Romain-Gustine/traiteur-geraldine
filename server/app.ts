@@ -9,6 +9,7 @@ import { notificationRoutes } from './routes/notifications.ts'
 import { planningRoutes } from './routes/planning.ts'
 import { pricingRoutes } from './routes/pricing.ts'
 import { productRoutes } from './routes/products.ts'
+import { sheetRoutes } from './routes/sheets.ts'
 
 // Application Express (sans écoute réseau, pour pouvoir la tester).
 export function createApp(db: Db) {
@@ -24,6 +25,7 @@ export function createApp(db: Db) {
   app.use('/api/pricing', pricingRoutes(db))
   app.use('/api/events', eventRoutes(db))
   app.use('/api/assignments', assignmentRoutes(db))
+  app.use('/api/sheets', sheetRoutes(db))
   app.use('/api/planning', planningRoutes(db))
   app.use('/api/notifications', notificationRoutes(db))
 

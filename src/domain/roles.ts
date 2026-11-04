@@ -75,7 +75,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'a_facturer', label: 'À facturer', path: '/a-facturer', roles: ['admin_ceo', 'facturation'], available: false }, // US8
   { id: 'rapports', label: 'Rapports d’événements', path: '/rapports', roles: ['admin_ceo', 'commercial', 'rh_logistique', 'facturation'], available: false }, // US2
   { id: 'mes_absences', label: 'Mes absences', path: '/mes-absences', roles: INTERNAL, available: false }, // US3
-  { id: 'fiche_evenement', label: 'Fiche événement', path: '/fiche', roles: INTERNAL, available: false, nav: false }, // US1
+  { id: 'fiche_evenement', label: 'Fiche événement', path: '/fiche', roles: INTERNAL, available: true, nav: false }, // US1
   { id: 'styleguide', label: 'Guide de style', path: '/styleguide', roles: ['admin_ceo'], available: true },
 ]
 
