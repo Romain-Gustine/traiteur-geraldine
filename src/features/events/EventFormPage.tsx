@@ -163,6 +163,7 @@ export function EventFormPage() {
             </Select>
           </div>
 
+          <Input label="Contact sur place" value={form.onsiteContact} onChange={set('onsiteContact')} hint="Nom et téléphone de la personne présente le jour J (affiché sur la fiche du terrain)" />
           <Textarea label="Remarques" hint="Allergies, contraintes d’accès, souhaits particuliers…" value={form.notes} onChange={set('notes')} />
         </fieldset>
 

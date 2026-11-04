@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { House, LogOut, Menu, X } from 'lucide-react'
-import { FIELD_SUBTYPE_LABELS, ROLE_LABELS, homePath, modulesForRole } from '../../domain/roles'
+import { LogOut, Menu, X } from 'lucide-react'
+import { FIELD_SUBTYPE_LABELS, ROLE_LABELS, modulesForRole } from '../../domain/roles'
 import { useAuth } from '../auth/AuthContext'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center gap-3 rounded-ui px-3 py-2 ${isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-accent-soft'}`
@@ -19,21 +20,11 @@ export function AppShell() {
 
   const nav = (
     <nav aria-label="Navigation principale" className="space-y-1">
-      <NavLink to={homePath(profile.role)} className={linkClass} onClick={() => setOpen(false)}>
-        <House className="h-5 w-5" aria-hidden /> Accueil
-      </NavLink>
-      {modules.map((m) =>
-        m.available ? (
-          <NavLink key={m.id} to={m.path} className={linkClass} onClick={() => setOpen(false)}>
-            {m.label}
-          </NavLink>
-        ) : (
-          <div key={m.id} className="flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-muted" aria-disabled>
-            <span>{m.label}</span>
-            <span className="text-xs">Bientôt disponible</span>
-          </div>
-        ),
-      )}
+      {modules.map((m) => (
+        <NavLink key={m.id} to={m.path} className={linkClass} onClick={() => setOpen(false)}>
+          {m.label}
+        </NavLink>
+      ))}
     </nav>
   )
 
@@ -57,11 +48,14 @@ export function AppShell() {
   )
 
   return (
-    <div className="min-h-screen md:flex">
-      <aside className="hidden w-[var(--sidebar-w)] shrink-0 flex-col justify-between border-r border-line bg-surface p-5 md:flex">
+    <div className="min-h-screen md:flex print:block">
+      <aside className="hidden w-[var(--sidebar-w)] shrink-0 flex-col justify-between border-r border-line bg-surface p-5 md:flex print:hidden">
         <div className="space-y-8">
           <div>
-            <p className="font-display text-3xl font-semibold leading-tight">Traiteur Géraldine</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-display text-3xl font-semibold leading-tight">Traiteur Géraldine</p>
+              <NotificationBell />
+            </div>
             <span className="mt-2 block h-px w-12 bg-rule" aria-hidden />
           </div>
           {nav}
@@ -69,9 +63,11 @@ export function AppShell() {
         {user}
       </aside>
 
-      <header className="sticky top-0 z-30 border-b border-line bg-surface md:hidden">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface md:hidden print:hidden">
         <div className="flex items-center justify-between px-4 py-2">
           <p className="font-display text-2xl font-semibold">Traiteur Géraldine</p>
+          <div className="flex items-center gap-1">
+          <NotificationBell />
           <button
             type="button"
             aria-expanded={open}
@@ -82,6 +78,7 @@ export function AppShell() {
             {open ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
             {open ? 'Fermer' : 'Menu'}
           </button>
+          </div>
         </div>
         {open && (
           <div id="menu-mobile" className="space-y-4 border-t border-line p-4">

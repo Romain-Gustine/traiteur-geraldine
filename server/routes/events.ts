@@ -35,7 +35,7 @@ function parseFields(body: Record<string, unknown>, db: Db): { ok: true; f: Even
   if (clientId && !db.prepare('SELECT 1 FROM clients WHERE id = ?').get(clientId)) return { ok: false, error: 'Ce client n’existe pas.' }
   return {
     ok: true,
-    f: { client_id: clientId, event_date: date, start_time: start, end_time: end, location: str(body.location), guest_count: guests, service_type: type, notes: str(body.notes) },
+    f: { client_id: clientId, event_date: date, start_time: start, end_time: end, location: str(body.location), guest_count: guests, service_type: type, notes: str(body.notes), onsite_contact: str(body.onsiteContact) },
   }
 }
 
@@ -58,6 +58,7 @@ export function eventRoutes(db: Db) {
       guestCount: e.guest_count,
       serviceType: e.service_type,
       notes: e.notes,
+      onsiteContact: e.onsite_contact,
       updatedAt: e.updated_at,
     }
   }
@@ -97,7 +98,7 @@ export function eventRoutes(db: Db) {
     }
     db.transaction(() => {
       db.prepare(
-        'UPDATE events SET client_id=@client_id, event_date=@event_date, start_time=@start_time, end_time=@end_time, location=@location, guest_count=@guest_count, service_type=@service_type, notes=@notes, updated_at=@now WHERE id=@id',
+        'UPDATE events SET client_id=@client_id, event_date=@event_date, start_time=@start_time, end_time=@end_time, location=@location, guest_count=@guest_count, service_type=@service_type, notes=@notes, onsite_contact=@onsite_contact, updated_at=@now WHERE id=@id',
       ).run({ ...p.f, id: before.id, now: nowIso() })
       auditDiff(db, 'events', before.id, before.id, { ...before } as never, { ...p.f }, req.user!.id)
     })()

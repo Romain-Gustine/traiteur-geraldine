@@ -11,3 +11,12 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | Articles critiques (10 maximum) : chafing dishes, tables, chaises, nappes, verres, saumon fumé, filet de bar, foie gras, champagne, fromages. Le stock est une quantité unique, comparée au cumul du jour. | Quelles ressources sont réellement « critiques » ? Le matériel est-il loué à l'extérieur en cas de manque ? |
 | Seul admin_ceo peut forcer la faisabilité, avec justification obligatoire. Le forçage ne lève jamais les prix, les horaires ni le devis vide. | Qui a le droit de forcer, et dans quels cas ? |
 | Aperçu : vert = tout disponible avec de la marge ; orange = juste suffisant ou flexi-jobs mobilisés ; rouge = manque. | Quels seuils de marge le CEO juge-t-il pertinents ? |
+
+## US7 — Affectations
+| Hypothèse | Question à poser au client |
+|---|---|
+| Une affectation = une ligne par personne ou par véhicule, stockée une seule fois (table `assignments`). Le maître d'hôtel est affecté comme les autres mais n'entre pas dans le besoin chiffré (serveurs, cuisiniers, chauffeurs, véhicules). | Faut-il un besoin chiffré en maîtres d'hôtel (1 par événement) ? |
+| Un flexi-job choisit son poste à l'affectation (serveur, cuisinier ou chauffeur). Un flexi-job sans disponibilité validée pour la date est signalé comme un conflit. | Un flexi-job peut-il tenir n'importe quel poste ? |
+| Un conflit (personne ou véhicule déjà affecté sur un créneau qui chevauche, absence validée, flexi non disponible) bloque. Seul admin_ceo peut forcer, avec un motif tracé dans l'historique du dossier. Le RH ne peut pas forcer. | Le RH doit-il pouvoir forcer lui-même ? |
+| Un événement sans horaires est considéré comme occupant toute la journée. Une heure de fin avant l'heure de début signifie « après minuit ». | — |
+| L'employé affecté ou désaffecté reçoit une notification dans l'application. | — |

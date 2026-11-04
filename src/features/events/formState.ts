@@ -12,6 +12,7 @@ export type FormState = {
   guestCount: string
   serviceType: string
   notes: string
+  onsiteContact: string
 }
 
 export const emptyForm: FormState = {
@@ -23,6 +24,7 @@ export const emptyForm: FormState = {
   guestCount: '',
   serviceType: '',
   notes: '',
+  onsiteContact: '',
 }
 
 export const formFromEvent = (e: EventRecord): FormState => ({
@@ -34,6 +36,7 @@ export const formFromEvent = (e: EventRecord): FormState => ({
   guestCount: e.guestCount?.toString() ?? '',
   serviceType: e.serviceType ?? '',
   notes: e.notes ?? '',
+  onsiteContact: e.onsiteContact ?? '',
 })
 
 const orNull = (s: string): string | null => (s.trim() === '' ? null : s.trim())
@@ -49,6 +52,7 @@ export function toEventInput(f: FormState): EventInput {
     guestCount: Number.isFinite(guests) ? guests : null,
     serviceType: (orNull(f.serviceType) as ServiceType | null),
     notes: orNull(f.notes),
+    onsiteContact: orNull(f.onsiteContact),
   }
 }
 

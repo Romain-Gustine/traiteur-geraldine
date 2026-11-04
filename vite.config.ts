@@ -6,6 +6,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Le front appelle /api ; en développement, Vite relaie vers l'API locale (même origine, cookie de session simple).
-  server: { proxy: { '/api': 'http://127.0.0.1:3001' } },
+  server: { proxy: { '/api': `http://127.0.0.1:${process.env.API_PORT ?? 3001}` } },
   test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts'], environment: 'node' },
 })

@@ -13,6 +13,7 @@ const FIELD_LABELS: Record<string, string> = {
   guest_count: 'Nombre de personnes',
   service_type: 'Type de prestation',
   notes: 'Remarques',
+  onsite_contact: 'Contact sur place',
   '(création)': 'Création',
   '(suppression)': 'Suppression',
   quantity: 'Quantité (ligne de devis)',

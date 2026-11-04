@@ -3,10 +3,13 @@ import { homePath } from './domain/roles'
 import { AuthProvider, useAuth } from './features/auth/AuthContext'
 import { RequireAuth, RequireModule } from './features/auth/guards'
 import { LoginPage } from './features/auth/LoginPage'
+import { AssignmentDetailPage } from './features/assignments/AssignmentDetailPage'
+import { AssignmentsPage } from './features/assignments/AssignmentsPage'
+import { WeekPlanningPage } from './features/assignments/WeekPlanningPage'
+import { NotificationsPage } from './features/notifications/NotificationsPage'
 import { CataloguePage } from './features/catalogue/CataloguePage'
 import { EventFormPage } from './features/events/EventFormPage'
 import { EventsListPage } from './features/events/EventsListPage'
-import { HomePage } from './features/home/HomePage'
 import { AppShell } from './features/layout/AppShell'
 import { StyleguidePage } from './features/styleguide/StyleguidePage'
 import { ToastProvider } from './ui'
@@ -27,7 +30,15 @@ export default function App() {
             <Route path="/" element={<RootRedirect />} />
             <Route element={<RequireAuth />}>
               <Route element={<AppShell />}>
-                <Route path="/accueil" element={<HomePage />} />
+                <Route path="/accueil" element={<RootRedirect />} />
+                <Route path="/notifications" element={<NotificationsPage />} />
+                <Route element={<RequireModule module="affectations" />}>
+                  <Route path="/affectations" element={<AssignmentsPage />} />
+                  <Route path="/affectations/:id" element={<AssignmentDetailPage />} />
+                </Route>
+                <Route element={<RequireModule module="planning_semaine" />}>
+                  <Route path="/planning-semaine" element={<WeekPlanningPage />} />
+                </Route>
                 <Route element={<RequireModule module="dossiers" />}>
                   <Route path="/dossiers" element={<EventsListPage />} />
                   <Route path="/dossiers/nouveau" element={<EventFormPage />} />

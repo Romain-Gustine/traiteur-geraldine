@@ -29,6 +29,12 @@ declare module 'express-serve-static-core' {
 // Rôles qui gèrent dossiers et devis (US12) et rôles habilités à voir prix et montants.
 export const MANAGERS: readonly Role[] = ['admin_ceo', 'commercial']
 export const FINANCE: readonly Role[] = ['admin_ceo', 'commercial', 'facturation']
+// US7 / US3 : affectations et validation des absences.
+export const HR: readonly Role[] = ['admin_ceo', 'rh_logistique']
+// US8 : montants des factures.
+export const BILLING: readonly Role[] = ['admin_ceo', 'facturation']
+// Tous les rôles internes (lecture de la fiche simplifiée, notifications…).
+export const ALL_ROLES: readonly Role[] = ['admin_ceo', 'commercial', 'rh_logistique', 'responsable_cuisine', 'maitre_hotel', 'employe_terrain', 'facturation']
 // US4B-1 : seuls ces rôles voient et modifient les prix minimum du catalogue.
 export const PRICE_EDITORS: readonly Role[] = ['admin_ceo', 'responsable_cuisine']
 
@@ -83,7 +89,8 @@ export const requireRole = (...roles: readonly Role[]) => (req: Request, res: Re
 
 // Protection CSRF simple : une requête qui modifie des données doit venir de la même origine, ou du front local
 // (en développement, Vite sur le port 5173 relaie /api vers cette API et change l'en-tête Host).
-const FRONT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173']
+const FRONT_PORT = process.env.FRONT_PORT ?? '5173' // instance de test : un autre port
+const FRONT_ORIGINS = [`http://localhost:${FRONT_PORT}`, `http://127.0.0.1:${FRONT_PORT}`]
 export function sameOriginOnly(req: Request, res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next()
   const origin = req.headers.origin

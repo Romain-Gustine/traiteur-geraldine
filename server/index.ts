@@ -7,10 +7,11 @@ import { seed } from './seed.ts'
 
 const PORT = Number(process.env.API_PORT ?? 3001)
 
-const { db, fresh } = openDb()
+// DB_PATH : base alternative (ex. instance de test sur une base temporaire, sans toucher à data/traiteur.db).
+const { db, fresh } = openDb(process.env.DB_PATH)
 if (fresh) {
   seed(db)
-  console.log('Base créée et remplie avec les données fictives (data/traiteur.db).')
+  console.log('Base créée et remplie avec les données fictives.')
 }
 
 // Écoute uniquement sur la machine locale.

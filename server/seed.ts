@@ -22,6 +22,7 @@ type Seed = {
   type: string | null
   status: string
   notes?: string
+  contact?: string // contact sur place (US1)
   // [produit, quantité (null = nombre de personnes), prix unitaire si différent du prix de vente, dérogation de démo (US4B)]
   lines?: [string, number | null, number?, ('demandee' | 'accordee')?][]
   // US4A : articles critiques nécessaires [nom, quantité]
@@ -77,6 +78,27 @@ function buildEvents(sat: number): Seed[] {
   ]
 }
 
+// US7 : équipes affectées dans la démo. w = serveurs, c = cuisiniers, d = chauffeurs, v = véhicules, mh = maître d'hôtel (rang),
+// flexi = flexi-jobs en renfort (postes). Volontairement incomplet pour certains dossiers (indicateurs US10).
+const CREW: Record<string, { w: number; c: number; d: number; v: number; mh?: number; flexi?: Partial<Record<'serveur' | 'cuisinier' | 'chauffeur', number>> }> = {
+  cmd_dejeuner: { w: 1, c: 2, d: 0, v: 0, mh: 0 }, // incomplet à J-1 : rouge
+  cmd_cocktail: { w: 2, c: 1, d: 1, v: 0, mh: 1 }, // véhicule manquant à J-2 : orange
+  cmd_melin: { w: 6, c: 3, d: 1, v: 1, mh: 0 }, // un cuisinier manquant à J-3 : orange
+  cmd_liege: { w: 2, c: 1, d: 0, v: 0, mh: 0 },
+  cmd_semaine2_a: { w: 3, c: 2, d: 1, v: 1, mh: 1 },
+  en_cours_fleurus: { w: 0, c: 5, d: 2, v: 2, mh: 0 },
+  cloture_jambes: { w: 3, c: 2, d: 1, v: 1, mh: 0 },
+  cloture_marchal: { w: 4, c: 3, d: 1, v: 1, mh: 1 },
+  cloture_wauters: { w: 2, c: 2, d: 1, v: 1, mh: 2 },
+  sat_mariage: { w: 5, c: 3, d: 1, v: 1, mh: 0 },
+  sat_entreprise: { w: 3, c: 2, d: 1, v: 1, mh: 1 },
+  sat_reception: { w: 1, c: 1, d: 1, v: 1, mh: 2 }, // un serveur manquant
+  sat_chaud: { w: 0, c: 0, d: 1, v: 1 }, // quasi vide
+  sun_mariage: { w: 5, c: 4, d: 1, v: 1, mh: 0, flexi: { serveur: 1 } },
+  sun_buffet: { w: 2, c: 2, d: 1, v: 1, mh: 1 },
+  sun_livraison: { w: 0, c: 1, d: 1, v: 1 },
+}
+
 const cents = (euros: number) => Math.round(euros * 100)
 
 export type SeedContext = {
@@ -102,6 +124,7 @@ export function seed(db: Db, opts: { bcryptRounds?: number } = {}): void {
     seedCatalogue(ctx)
     seedEvents(ctx)
     seedAbsences(ctx)
+    seedAssignments(ctx)
   })()
 }
 
@@ -172,6 +195,7 @@ function seedEvents(ctx: SeedContext) {
         guest_count: s.guests,
         service_type: s.type,
         notes: s.notes ?? null,
+        onsite_contact: s.contact ?? null,
       },
       s.status,
       commercialId,
@@ -217,7 +241,7 @@ function seedAbsences(ctx: SeedContext) {
   // Absences validées : congé d'un serveur autour de J+1/J+2, indisponibilité d'un cuisinier le samedi chargé.
   insert(ctx.staff.serveur[2], 1, 2, 'conge', 'validee', 'Congé posé de longue date.')
   insert(ctx.staff.cuisinier[2], sat, sat, 'indisponibilite', 'validee', 'Rendez-vous médical.')
-  insert(ctx.staff.chauffeur[3], 4, 6, 'conge', 'validee', null)
+  insert(ctx.staff.chauffeur[3], 15, 17, 'conge', 'validee', null)
   // Flexi-jobs : disponibilités déclarées et validées sur les trois prochaines semaines (sauf un flexi le samedi chargé).
   const flexis = ctx.staff.flexi_job
   flexis.forEach((id, i) => {
@@ -229,4 +253,38 @@ function seedAbsences(ctx: SeedContext) {
   // Une demande en attente (visible par les RH) et une absence refusée, pour la démo de US3.
   insert(ctx.staff.serveur[4], 9, 11, 'conge', 'demandee', 'Voyage en famille.')
   insert(ctx.users.get('employe_terrainchauffeur')!, 12, 12, 'indisponibilite', 'demandee', 'Contrôle technique du véhicule personnel.')
+}
+
+// US7 : affectations de démonstration. Une personne n'est affectée qu'à un seul événement par jour, jamais pendant une absence validée.
+function seedAssignments(ctx: SeedContext) {
+  const { db, now } = ctx
+  const adminId = ctx.users.get('rh_logistique')!
+  const used = new Map<string, Set<string>>() // date → personnes déjà prises
+  const absent = (userId: string, date: string) =>
+    Boolean(db.prepare("SELECT 1 FROM absences WHERE user_id = ? AND status = 'validee' AND type <> 'disponibilite' AND start_date <= ? AND end_date >= ?").get(userId, date, date))
+  const take = (pool: string[], date: string, n: number): string[] => {
+    const taken = used.get(date) ?? new Set<string>()
+    used.set(date, taken)
+    const out: string[] = []
+    for (const id of pool) {
+      if (out.length === n) break
+      if (!taken.has(id) && !absent(id, date)) { taken.add(id); out.push(id) }
+    }
+    return out
+  }
+  const add = (eventId: string, userId: string | null, vehicleId: string | null, role: string | null) =>
+    db.prepare('INSERT INTO assignments (id, event_id, user_id, vehicle_id, role_on_event, created_by, created_at) VALUES (?,?,?,?,?,?,?)').run(newId(), eventId, userId, vehicleId, role, adminId, now)
+  const vehicleUse = new Map<string, number>()
+  for (const [key, c] of Object.entries(CREW)) {
+    const ev = ctx.events.get(key)!
+    const date = ev.date!
+    for (const id of take(ctx.staff.serveur, date, c.w)) add(ev.id, id, null, 'serveur')
+    for (const id of take(ctx.staff.cuisinier, date, c.c)) add(ev.id, id, null, 'cuisinier')
+    for (const id of take(ctx.staff.chauffeur, date, c.d)) add(ev.id, id, null, 'chauffeur')
+    for (const [role, n] of Object.entries(c.flexi ?? {})) for (const id of take(ctx.staff.flexi_job, date, n)) add(ev.id, id, null, role)
+    if (c.mh !== undefined) for (const id of take(ctx.staff.maitre_hotel.slice(c.mh), date, 1)) add(ev.id, id, null, 'maitre_hotel')
+    const first = vehicleUse.get(date) ?? 0
+    for (let i = 0; i < c.v; i++) add(ev.id, null, ctx.vehicles[(first + i) % ctx.vehicles.length], null)
+    vehicleUse.set(date, first + c.v)
+  }
 }

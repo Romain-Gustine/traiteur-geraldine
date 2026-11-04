@@ -37,6 +37,7 @@ export type EventFields = {
   guest_count: number | null
   service_type: string | null
   notes: string | null
+  onsite_contact: string | null
 }
 
 // Création d'un dossier (brouillon ou complet), avec sa référence et sa ligne d'historique, en une transaction.
@@ -46,8 +47,8 @@ export function insertEvent(db: Db, fields: EventFields, status: string, userId:
     const reference = nextReference(db)
     const now = nowIso()
     db.prepare(
-      `INSERT INTO events (id, reference, status, client_id, event_date, start_time, end_time, location, guest_count, service_type, notes, created_by, created_at, updated_at)
-       VALUES (@id, @reference, @status, @client_id, @event_date, @start_time, @end_time, @location, @guest_count, @service_type, @notes, @created_by, @now, @now)`,
+      `INSERT INTO events (id, reference, status, client_id, event_date, start_time, end_time, location, guest_count, service_type, notes, onsite_contact, created_by, created_at, updated_at)
+       VALUES (@id, @reference, @status, @client_id, @event_date, @start_time, @end_time, @location, @guest_count, @service_type, @notes, @onsite_contact, @created_by, @now, @now)`,
     ).run({ ...fields, id, reference, status, created_by: userId, now })
     audit(db, 'events', id, id, '(création)', null, reference, userId)
     return { id, reference }

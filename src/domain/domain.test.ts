@@ -4,7 +4,7 @@ import { matchesSearch, matchesStatus, sortByDate } from './eventSearch'
 import { formatDate, formatEuro, formatTime, parseDecimal } from './format'
 import { isValidLine, lineSubtotal, quoteTotal } from './quote'
 import { formatReference, isValidReference, parseReference } from './reference'
-import { canAccessModule, modulesForRole } from './roles'
+import { canAccessModule, homePath, modulesForRole, ROLES } from './roles'
 import { canTransition, isEditableInPhase1 } from './statuses'
 
 const complete: EventDraft = {
@@ -94,10 +94,12 @@ describe('Accès par rôle', () => {
   it('le guide de style est réservé à admin_ceo', () => {
     expect(canAccessModule('commercial', 'styleguide')).toBe(false)
   })
-  it('« bientôt disponible » uniquement pour admin_ceo', () => {
-    expect(modulesForRole('admin_ceo').some((m) => !m.available)).toBe(true)
+  it('la navigation ne propose que des modules construits et autorisés pour le rôle', () => {
+    for (const role of ROLES) for (const m of modulesForRole(role)) expect(m.roles).toContain(role)
     expect(modulesForRole('commercial').every((m) => m.available)).toBe(true)
-    expect(modulesForRole('employe_terrain')).toEqual([])
+  })
+  it('chaque rôle a un accueil qui mène à l’essentiel', () => {
+    for (const role of ROLES) if (modulesForRole(role).length > 0) expect(modulesForRole(role).map((m) => m.path)).toContain(homePath(role))
   })
 })
 

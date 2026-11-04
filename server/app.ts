@@ -1,9 +1,11 @@
 import express from 'express'
 import { loadUser, sameOriginOnly } from './auth.ts'
 import type { Db } from './db.ts'
+import { assignmentRoutes } from './routes/assignments.ts'
 import { authRoutes } from './routes/auth.ts'
 import { clientRoutes } from './routes/clients.ts'
 import { eventRoutes } from './routes/events.ts'
+import { notificationRoutes } from './routes/notifications.ts'
 import { pricingRoutes } from './routes/pricing.ts'
 import { productRoutes } from './routes/products.ts'
 
@@ -20,6 +22,8 @@ export function createApp(db: Db) {
   app.use('/api/products', productRoutes(db))
   app.use('/api/pricing', pricingRoutes(db))
   app.use('/api/events', eventRoutes(db))
+  app.use('/api/assignments', assignmentRoutes(db))
+  app.use('/api/notifications', notificationRoutes(db))
 
   app.use('/api', (_req, res) => void res.status(404).json({ error: 'Route inconnue.' }))
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

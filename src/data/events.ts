@@ -15,6 +15,7 @@ export type EventRecord = {
   guestCount: number | null
   serviceType: ServiceType | null
   notes: string | null
+  onsiteContact: string | null
   updatedAt: string
 }
 
@@ -28,6 +29,7 @@ export type EventInput = {
   guestCount: number | null
   serviceType: ServiceType | null
   notes: string | null
+  onsiteContact: string | null
 }
 
 // US12-4 : la recherche et le tri se font côté interface (domain/eventSearch.ts) sur cette liste.

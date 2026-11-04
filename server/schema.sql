@@ -69,6 +69,7 @@ CREATE TABLE events (
   guest_count INTEGER CHECK (guest_count > 0),
   service_type TEXT CHECK (service_type IN ('buffet_froid','buffet_chaud','mariage','evenement_entreprise','reception_sur_mesure','livraison')),
   notes TEXT,
+  onsite_contact TEXT,             -- US1 : contact sur place (nom et téléphone), utile au terrain
   created_by TEXT REFERENCES users (id),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -194,3 +195,37 @@ CREATE TABLE feasibility_overrides (
   at TEXT NOT NULL
 );
 CREATE INDEX feasibility_overrides_event_idx ON feasibility_overrides (event_id);
+
+-- ===================== US7 : affectations =====================
+-- Une affectation est stockée UNE SEULE fois ; fiche (US1), planning (US5), tableau de bord (US10) la lisent ici.
+-- Une ligne = une personne (user_id) et/ou un véhicule (vehicle_id). role_on_event : poste tenu sur l'événement.
+CREATE TABLE assignments (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users (id),
+  vehicle_id TEXT REFERENCES vehicles (id),
+  role_on_event TEXT CHECK (role_on_event IN ('serveur','cuisinier','chauffeur','maitre_hotel')),
+  forced_reason TEXT,          -- motif du forçage par admin_ceo si un conflit a été passé outre
+  created_by TEXT REFERENCES users (id),
+  created_at TEXT NOT NULL,
+  CHECK (user_id IS NOT NULL OR vehicle_id IS NOT NULL),
+  CHECK (user_id IS NULL OR role_on_event IS NOT NULL)
+);
+CREATE UNIQUE INDEX assignments_event_user_unique ON assignments (event_id, user_id) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX assignments_event_vehicle_unique ON assignments (event_id, vehicle_id) WHERE vehicle_id IS NOT NULL;
+CREATE INDEX assignments_user_idx ON assignments (user_id);
+
+-- ===================== Notifications dans l'application (US6, US3, US2, US7…) =====================
+-- Pas d'e-mail : une cloche dans l'en-tête, une liste lue / non lue, un lien vers le dossier.
+-- Le texte ne contient JAMAIS de donnée financière (il peut être lu par le terrain).
+CREATE TABLE notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  event_id TEXT REFERENCES events (id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,          -- une ligne par information, séparées par un retour à la ligne
+  created_at TEXT NOT NULL,
+  read_at TEXT
+);
+CREATE INDEX notifications_user_idx ON notifications (user_id, read_at, created_at);

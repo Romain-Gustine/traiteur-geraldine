@@ -1,4 +1,4 @@
-// Rôles et accès aux modules. Les règles de sécurité réelles sont dans la base (RLS) ;
+// Rôles et accès aux modules. Les règles de sécurité réelles sont dans l'API (server/auth.ts : requireRole) ;
 // ce fichier ne sert qu'à construire la navigation et à protéger les routes côté interface.
 
 export const ROLES = [
@@ -36,43 +36,74 @@ export type ModuleId =
   | 'dossiers'
   | 'catalogue'
   | 'styleguide'
-  | 'faisabilite'
-  | 'planning'
-  | 'affectations'
-  | 'fiche_evenement'
   | 'tableau_de_bord'
-  | 'facturation'
+  | 'affectations'
+  | 'planning_semaine'
+  | 'planning'
+  | 'mes_evenements'
+  | 'fiche_evenement'
+  | 'modifications'
+  | 'a_facturer'
+  | 'mes_absences'
+  | 'absences_rh'
+  | 'rapports'
+  | 'achats'
 
 export type AppModule = {
   id: ModuleId
   label: string
   path: string
   roles: readonly Role[]
-  available: boolean // false = « Bientôt disponible »
+  available: boolean // false = pas encore construit : absent de la navigation
+  nav?: boolean // false = accessible par lien seulement (ex. la fiche d'un événement)
 }
 
-// Phase 1 : seuls « dossiers » (US12) et « styleguide » sont réels.
+const INTERNAL: readonly Role[] = ROLES
+const TERRAIN: readonly Role[] = ['employe_terrain', 'maitre_hotel']
+
 export const MODULES: readonly AppModule[] = [
-  { id: 'dossiers', label: 'Dossiers', path: '/dossiers', roles: ['admin_ceo', 'commercial'], available: true },
-  { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US4B-1
+  { id: 'tableau_de_bord', label: 'Tableau de bord', path: '/tableau-de-bord', roles: ['admin_ceo'], available: false }, // US10
+  { id: 'dossiers', label: 'Dossiers', path: '/dossiers', roles: ['admin_ceo', 'commercial'], available: true }, // US12
+  { id: 'modifications', label: 'Demandes de modification', path: '/modifications', roles: ['admin_ceo'], available: false }, // US6
+  { id: 'affectations', label: 'Affectations', path: '/affectations', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
+  { id: 'planning_semaine', label: 'Planning de la semaine', path: '/planning-semaine', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
+  { id: 'absences_rh', label: 'Absences à valider', path: '/absences', roles: ['admin_ceo', 'rh_logistique'], available: false }, // US3
+  { id: 'planning', label: 'Mon planning', path: '/planning', roles: ['employe_terrain'], available: false }, // US5
+  { id: 'mes_evenements', label: 'Mes événements', path: '/mes-evenements', roles: ['maitre_hotel'], available: false }, // US1, US5
+  { id: 'achats', label: 'Production et achats', path: '/achats', roles: ['admin_ceo', 'responsable_cuisine'], available: false }, // US9
+  { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US4B
+  { id: 'a_facturer', label: 'À facturer', path: '/a-facturer', roles: ['admin_ceo', 'facturation'], available: false }, // US8
+  { id: 'rapports', label: 'Rapports d’événements', path: '/rapports', roles: ['admin_ceo', 'commercial', 'rh_logistique', 'facturation'], available: false }, // US2
+  { id: 'mes_absences', label: 'Mes absences', path: '/mes-absences', roles: INTERNAL, available: false }, // US3
+  { id: 'fiche_evenement', label: 'Fiche événement', path: '/fiche', roles: INTERNAL, available: false, nav: false }, // US1
   { id: 'styleguide', label: 'Guide de style', path: '/styleguide', roles: ['admin_ceo'], available: true },
-  { id: 'tableau_de_bord', label: 'Tableau de bord de la semaine', path: '#', roles: ['admin_ceo'], available: false },
-  { id: 'affectations', label: 'Affectations du personnel', path: '#', roles: ['admin_ceo'], available: false },
-  { id: 'planning', label: 'Planning du jour', path: '#', roles: ['admin_ceo'], available: false },
-  { id: 'fiche_evenement', label: 'Fiche événement', path: '#', roles: ['admin_ceo'], available: false },
-  { id: 'facturation', label: 'Facturation', path: '#', roles: ['admin_ceo'], available: false },
 ]
 
-// Modules à afficher dans la navigation : les réels autorisés, plus les « bientôt » pour l'admin uniquement.
+// Modules à afficher dans la navigation : ceux qui existent et sont autorisés pour le rôle.
 export function modulesForRole(role: Role): AppModule[] {
-  return MODULES.filter((m) => m.roles.includes(role))
+  return MODULES.filter((m) => m.roles.includes(role) && m.available && m.nav !== false)
 }
 
 export function canAccessModule(role: Role, id: ModuleId): boolean {
   return MODULES.some((m) => m.id === id && m.available && m.roles.includes(role))
 }
 
-// Page d'accueil de chaque rôle (identique pour l'instant : l'écran adapte ses raccourcis au rôle).
-export function homePath(_role: Role): string {
-  return '/accueil'
+// Accueil de chaque rôle : l'écran qui mène à l'essentiel en 1 clic (ou 0).
+const HOME_MODULE: Record<Role, ModuleId> = {
+  admin_ceo: 'tableau_de_bord',
+  commercial: 'dossiers',
+  rh_logistique: 'affectations',
+  responsable_cuisine: 'achats',
+  maitre_hotel: 'mes_evenements',
+  employe_terrain: 'planning',
+  facturation: 'a_facturer',
 }
+
+export function homePath(role: Role): string {
+  const preferred = MODULES.find((m) => m.id === HOME_MODULE[role] && m.available)
+  return preferred?.path ?? modulesForRole(role)[0]?.path ?? '/notifications'
+}
+
+// Chemin de la fiche d'un événement selon le rôle : dossier complet (prix) pour les rôles commerciaux, fiche simplifiée pour les autres.
+export const eventPath = (role: Role, eventId: string): string => (role === 'admin_ceo' || role === 'commercial' ? `/dossiers/${eventId}` : `/fiche/${eventId}`)
+export const TERRAIN_ROLES = TERRAIN
