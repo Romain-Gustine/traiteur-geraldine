@@ -297,6 +297,75 @@ CREATE TABLE event_reports (
   sent_at TEXT
 );
 
+-- ===================== US9 : achats et préparations =====================
+-- Aucun prix dans ces tables : la cuisine ne voit jamais de montant de dossier.
+CREATE TABLE suppliers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  contact TEXT
+);
+
+CREATE TABLE ingredients (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  unit TEXT NOT NULL,
+  stock REAL NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
+  supplier_id TEXT REFERENCES suppliers (id)
+);
+
+-- Fiche recette d'un produit du catalogue : « complete » = la cuisine l'a validée. Une fiche absente, vide ou non complète
+-- BLOQUE le calcul du produit concerné (jamais de calcul partiel silencieux).
+CREATE TABLE recipes (
+  product_id TEXT PRIMARY KEY REFERENCES products (id) ON DELETE CASCADE,
+  complete INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE recipe_ingredients (
+  product_id TEXT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  ingredient_id TEXT NOT NULL REFERENCES ingredients (id),
+  quantity_per_portion REAL NOT NULL CHECK (quantity_per_portion > 0),
+  PRIMARY KEY (product_id, ingredient_id)
+);
+
+-- Dernière liste générée pour une période : sert à afficher les écarts après une modification de commande (US6).
+CREATE TABLE purchase_snapshots (
+  id TEXT PRIMARY KEY,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  generated_at TEXT NOT NULL,
+  generated_by TEXT REFERENCES users (id),
+  payload TEXT NOT NULL      -- JSON : préparations et achats au moment de la génération
+);
+CREATE INDEX purchase_snapshots_period_idx ON purchase_snapshots (period_start, period_end, generated_at);
+
+CREATE TABLE purchase_order_counters (
+  year INTEGER PRIMARY KEY,
+  last_value INTEGER NOT NULL
+);
+
+-- Un bon de commande par fournisseur, généré sans ressaisie à partir de la liste d'achats.
+CREATE TABLE purchase_orders (
+  id TEXT PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  supplier_id TEXT NOT NULL REFERENCES suppliers (id),
+  status TEXT NOT NULL DEFAULT 'brouillon' CHECK (status IN ('brouillon','envoye')),
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  created_by TEXT REFERENCES users (id),
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+
+CREATE TABLE purchase_order_lines (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES purchase_orders (id) ON DELETE CASCADE,
+  ingredient_id TEXT NOT NULL REFERENCES ingredients (id),
+  quantity REAL NOT NULL CHECK (quantity > 0)
+);
+CREATE INDEX purchase_order_lines_order_idx ON purchase_order_lines (order_id);
+
 -- ===================== Notifications dans l'application (US6, US3, US2, US7…) =====================
 -- Pas d'e-mail : une cloche dans l'en-tête, une liste lue / non lue, un lien vers le dossier.
 -- Le texte ne contient JAMAIS de donnée financière (il peut être lu par le terrain).

@@ -11,6 +11,7 @@ import type { Db } from './db.ts'
 import { newId, nowIso } from './db.ts'
 import { issueInvoice } from './invoicing.ts'
 import { insertEvent } from './repo.ts'
+import { seedPurchasing } from './seedPurchasing.ts'
 import { CLIENTS, CRITICAL_ITEMS, PRODUCTS, VEHICLES, extraPeople } from './seedData.ts'
 
 type Seed = {
@@ -140,6 +141,7 @@ export function seed(db: Db, opts: { bcryptRounds?: number } = {}): void {
     seedAbsences(ctx)
     seedAssignments(ctx)
     seedReports(ctx)
+    seedPurchasing(ctx)
     seedBilling(ctx)
   })()
 }

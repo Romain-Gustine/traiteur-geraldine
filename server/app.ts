@@ -13,6 +13,7 @@ import { notificationRoutes } from './routes/notifications.ts'
 import { planningRoutes } from './routes/planning.ts'
 import { pricingRoutes } from './routes/pricing.ts'
 import { productRoutes } from './routes/products.ts'
+import { purchasingRoutes } from './routes/purchasing.ts'
 import { reportRoutes } from './routes/reports.ts'
 import { sheetRoutes } from './routes/sheets.ts'
 
@@ -33,6 +34,7 @@ export function createApp(db: Db) {
   app.use('/api/dashboard', dashboardRoutes(db))
   app.use('/api/changes', changeRoutes(db))
   app.use('/api/assignments', assignmentRoutes(db))
+  app.use('/api/purchasing', purchasingRoutes(db))
   app.use('/api/reports', reportRoutes(db))
   app.use('/api/invoices', invoiceRoutes(db))
   app.use('/api/sheets', sheetRoutes(db))

@@ -33,6 +33,8 @@ export const FINANCE: readonly Role[] = ['admin_ceo', 'commercial', 'facturation
 export const HR: readonly Role[] = ['admin_ceo', 'rh_logistique']
 // US8 : montants des factures.
 export const BILLING: readonly Role[] = ['admin_ceo', 'facturation']
+// US9 : production et achats.
+export const KITCHEN: readonly Role[] = ['admin_ceo', 'responsable_cuisine']
 // Tous les rôles internes (lecture de la fiche simplifiée, notifications…).
 export const ALL_ROLES: readonly Role[] = ['admin_ceo', 'commercial', 'rh_logistique', 'responsable_cuisine', 'maitre_hotel', 'employe_terrain', 'facturation']
 // US4B-1 : seuls ces rôles voient et modifient les prix minimum du catalogue.

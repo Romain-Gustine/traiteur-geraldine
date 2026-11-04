@@ -86,3 +86,14 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | Brouillon enregistrable, puis « Envoyer le rapport ». **Un rapport envoyé ne se modifie plus** (le déroulement est obligatoire pour l'envoyer). | Faut-il pouvoir corriger un rapport envoyé (avec historique) ? |
 | Une fois envoyé : lisible par commercial, rh_logistique, admin_ceo et facturation (**facturation ajoutée** aux rôles prévus par le backlog, pour la consulter avant d'émettre la facture), qui reçoivent une notification. Le brouillon reste privé. | La cuisine doit-elle aussi lire les rapports (retours sur les plats) ? |
 | Aucune donnée financière dans les rapports (la facturation y accède par la facture ou la liste « Rapports d'événements »). | — |
+
+## US9 — Achats et préparations
+| Hypothèse | Question à poser au client |
+|---|---|
+| Une **fiche recette** = un produit du catalogue → des ingrédients avec une **quantité par portion**, marquée « complète » par la cuisine. Les portions d'un produit = la quantité de la ligne de devis (couverts, ou pièces pour la pièce montée). Le prototype couvre ~30 ingrédients et les 16 produits préparés du catalogue fictif (au lieu de 1 000 références). | Quelle est la couverture réelle des fiches recettes (le CEO parle de « quelques fiches ») ? Qui les maintient ? |
+| **Une recette absente, vide ou non complète bloque le calcul du produit concerné** : son message dit quoi faire et ses ingrédients ne sont pas comptés (jamais de calcul partiel silencieux). Les autres produits sont calculés. Le seed contient 2 produits dans ce cas : « Buffet froid prestige » (incomplète) et « Pièce montée (choux) » (sans fiche). | Que faire des produits sans recette en attendant (saisie manuelle ?) ? |
+| Les « Service » et « Livraison » ne se préparent pas : aucune recette attendue. | — |
+| Quantité à acheter = nécessaire − stock (jamais négatif). Les ingrédients sous leur stock minimum sont **signalés** à part ; le prototype n'achète pas automatiquement pour reconstituer le minimum. | La cheffe veut-elle que le minimum soit reconstitué dans les bons de commande ? |
+| Un **bon de commande par fournisseur** (BC-AAAA-NNNN), en brouillon puis « envoyé » (marquage manuel : le prototype n'envoie aucun e-mail). Aucun prix d'achat dans le prototype. | Les prix d'achat et les délais fournisseurs doivent-ils figurer sur le bon ? |
+| La dernière liste générée est mémorisée par période ; le calcul est refait à chaque affichage et les **écarts** (« +12 portions de … », « +2,4 kg de … à acheter ») sont montrés après une modification de commande (US6). | — |
+| Les ingrédients (stock des fiches recettes) sont distincts des « articles critiques » de la faisabilité (US4A), qui sont une liste courte à surveiller. | Faut-il fusionner les deux stocks ? |
