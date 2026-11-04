@@ -16,6 +16,7 @@ export type EventRecord = {
   serviceType: ServiceType | null
   notes: string | null
   onsiteContact: string | null
+  invoiceNumber: string | null // US8 : numéro de la facture émise (dossier clôturé « Facturé »)
   updatedAt: string
 }
 

@@ -4,10 +4,12 @@
 import bcrypt from 'bcryptjs'
 import { addDays, isWeekend, weekdayIndex } from '../src/domain/dates.ts'
 import { suggestNeeds } from '../src/domain/feasibility.ts'
+import { DEFAULT_VAT_RATES } from '../src/domain/invoice.ts'
 import { todayIso } from '../src/domain/format.ts'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../src/features/auth/demoData.ts'
 import type { Db } from './db.ts'
 import { newId, nowIso } from './db.ts'
+import { issueInvoice } from './invoicing.ts'
 import { insertEvent } from './repo.ts'
 import { CLIENTS, CRITICAL_ITEMS, PRODUCTS, VEHICLES, extraPeople } from './seedData.ts'
 
@@ -137,6 +139,7 @@ export function seed(db: Db, opts: { bcryptRounds?: number } = {}): void {
     seedEvents(ctx)
     seedAbsences(ctx)
     seedAssignments(ctx)
+    seedBilling(ctx)
   })()
 }
 
@@ -299,4 +302,14 @@ function seedAssignments(ctx: SeedContext) {
     for (let i = 0; i < c.v; i++) add(ev.id, null, ctx.vehicles[(first + i) % ctx.vehicles.length], null)
     vehicleUse.set(date, first + c.v)
   }
+}
+
+// US8 : TVA par catégorie (valeurs par défaut à confirmer) et une facture déjà émise pour la démo.
+// Les autres dossiers clôturés restent « à facturer ».
+function seedBilling(ctx: SeedContext) {
+  const { db, today } = ctx
+  for (const [category, rate] of Object.entries(DEFAULT_VAT_RATES)) db.prepare('INSERT INTO vat_rates (category, rate_percent) VALUES (?,?)').run(category, rate)
+  const wauters = ctx.events.get('cloture_wauters')!
+  const row = db.prepare('SELECT id, reference, client_id FROM events WHERE id = ?').get(wauters.id) as { id: string; reference: string; client_id: string | null }
+  issueInvoice(db, row, ctx.users.get('facturation')!, addDays(today, -2))
 }

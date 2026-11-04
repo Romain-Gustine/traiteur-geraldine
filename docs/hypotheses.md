@@ -57,3 +57,14 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | Un devis affiche « Pas encore commandé » et un événement clôturé « Événement terminé » (indicateurs neutres). Les demandes (statut Demande) n'apparaissent pas. | — |
 | KPI : événements de la semaine, couverts totaux, % d'événements Commandé ou En cours entièrement staffés (personnel et véhicules), devis en attente et dossiers à facturer (tous, pas seulement la semaine), dérogations et demandes de modification en attente. | Quels autres indicateurs le CEO attend-il ? |
 | Le seed place le week-end chargé (7 événements) au prochain samedi et dimanche, et des événements incomplets à J-1, J-2 et J-3 : les couleurs dépendent du jour où l'on consulte. | — |
+
+## US8 — Facturation
+| Hypothèse | Question à poser au client |
+|---|---|
+| « À facturer » = tous les dossiers Clôturé sans facture, du plus ancien au plus récent. « Facturé » est un indicateur sur le dossier clôturé (le statut reste Clôturé). | — |
+| La facture reprend les quantités et prix **finaux** du devis (après les modifications de la story US6). Au moment de « Marquer comme facturé », les lignes sont copiées : elles ne changent plus. | Une facture peut-elle être corrigée ou annulée (note de crédit) ? Le prototype ne le gère pas. |
+| Numéro de facture attribué par le serveur : **FA-AAAA-NNNN**, séquence annuelle. | Quel format de numérotation la comptabilité impose-t-elle ? |
+| **TVA par catégorie de produit, valeurs par défaut à confirmer** avec le comptable : plats, buffets, entrées, accompagnements, fromages, desserts = **12 %** ; boissons, service et livraison = **21 %**. Un taux de 6 % pour la restauration est annoncé en Belgique : à vérifier. Les taux sont modifiables dans l'écran « À facturer ». | Quels taux de TVA appliquer pour chaque type de prestation (service sur place, livraison, boissons) ? |
+| Export **CSV fictif de type Winbooks** : une écriture de vente par facture (journal VEN, client 400000 au débit, ventes 7000xx par taux de TVA et TVA collectée 451000 au crédit). Séparateur « ; », décimale « , », dates JJ/MM/AAAA, encodage UTF-8 avec BOM. Ce n'est PAS un format d'import Winbooks réel. | **Winbooks reste-t-il l'outil comptable, et quel format d'import utilise-t-il ?** (Si l'entreprise change d'outil, seul `toWinbooksCsv` dans `src/domain/invoice.ts` est à remplacer.) |
+| Le rapport d'événement (US2) est consultable depuis la facture avant l'émission ; son absence n'empêche pas de facturer (un avertissement s'affiche). | La facturation doit-elle attendre le rapport du maître d'hôtel ? |
+| Accès aux montants réservé à `facturation` et `admin_ceo` (les routes renvoient 403 aux autres rôles). Le commercial voit les prix du devis, mais pas les factures. | — |

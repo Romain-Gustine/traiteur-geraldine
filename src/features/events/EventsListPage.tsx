@@ -6,7 +6,7 @@ import { matchesSearch, matchesStatus, sortByDate } from '../../domain/eventSear
 import { formatDate } from '../../domain/format'
 import { SERVICE_TYPE_LABELS } from '../../domain/serviceTypes'
 import { EVENT_STATUSES, STATUS_LABELS, type EventStatus } from '../../domain/statuses'
-import { Button, EmptyState, Input, Select, StatusBadge, Table, useToast, type Column } from '../../ui'
+import { Badge, Button, EmptyState, Input, Select, StatusBadge, Table, useToast, type Column } from '../../ui'
 
 const clientName = (e: EventRecord) => (e.client ? `${e.client.firstName} ${e.client.lastName}${e.client.company ? ` ${e.client.company}` : ''}` : '')
 
@@ -39,7 +39,7 @@ export function EventsListPage() {
     { header: 'Date', cell: (e) => formatDate(e.eventDate) },
     { header: 'Lieu', cell: (e) => e.location ?? '—' },
     { header: 'Prestation', cell: (e) => (e.serviceType ? SERVICE_TYPE_LABELS[e.serviceType] : '—') },
-    { header: 'Statut', cell: (e) => <StatusBadge status={e.status} /> },
+    { header: 'Statut', cell: (e) => <span className="flex flex-wrap items-center gap-2"><StatusBadge status={e.status} />{e.invoiceNumber && <Badge tone="ok">Facturé</Badge>}</span> },
   ]
 
   return (

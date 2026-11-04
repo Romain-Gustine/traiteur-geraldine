@@ -62,6 +62,7 @@ export function eventRoutes(db: Db) {
       serviceType: e.service_type,
       notes: e.notes,
       onsiteContact: e.onsite_contact,
+      invoiceNumber: (db.prepare('SELECT number FROM invoices WHERE event_id = ?').get(e.id) as { number: string } | undefined)?.number ?? null,
       updatedAt: e.updated_at,
     }
   }

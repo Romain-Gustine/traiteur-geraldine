@@ -3,6 +3,8 @@ import { homePath } from './domain/roles'
 import { AuthProvider, useAuth } from './features/auth/AuthContext'
 import { RequireAuth, RequireModule } from './features/auth/guards'
 import { LoginPage } from './features/auth/LoginPage'
+import { InvoicePage } from './features/billing/InvoicePage'
+import { ToInvoicePage } from './features/billing/ToInvoicePage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { AssignmentDetailPage } from './features/assignments/AssignmentDetailPage'
 import { AssignmentsPage } from './features/assignments/AssignmentsPage'
@@ -56,6 +58,10 @@ export default function App() {
                   <Route path="/dossiers" element={<EventsListPage />} />
                   <Route path="/dossiers/nouveau" element={<EventFormPage />} />
                   <Route path="/dossiers/:id" element={<EventFormPage />} />
+                </Route>
+                <Route element={<RequireModule module="a_facturer" />}>
+                  <Route path="/a-facturer" element={<ToInvoicePage />} />
+                  <Route path="/factures/:eventId" element={<InvoicePage />} />
                 </Route>
                 <Route element={<RequireModule module="tableau_de_bord" />}>
                   <Route path="/tableau-de-bord" element={<DashboardPage />} />

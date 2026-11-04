@@ -239,6 +239,64 @@ CREATE TABLE change_requests (
 CREATE INDEX change_requests_status_idx ON change_requests (status, requested_at);
 CREATE INDEX change_requests_event_idx ON change_requests (event_id);
 
+-- ===================== US8 : facturation =====================
+-- TVA par catégorie de produit, configurable (valeurs par défaut à confirmer, docs/hypotheses.md).
+CREATE TABLE vat_rates (
+  category TEXT PRIMARY KEY,
+  rate_percent REAL NOT NULL CHECK (rate_percent >= 0 AND rate_percent <= 100)
+);
+
+-- Séquence annuelle des numéros de facture (attribuée par le serveur, dans la transaction d'émission).
+CREATE TABLE invoice_counters (
+  year INTEGER PRIMARY KEY,
+  last_value INTEGER NOT NULL
+);
+
+-- Une facture par événement clôturé. Les lignes sont COPIÉES au moment de l'émission (quantités et prix finaux).
+-- Données financières : lues uniquement par les routes réservées à facturation et admin_ceo.
+CREATE TABLE invoices (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE REFERENCES events (id),
+  number TEXT NOT NULL UNIQUE,
+  issued_on TEXT NOT NULL,        -- AAAA-MM-JJ
+  issued_by TEXT REFERENCES users (id),
+  created_at TEXT NOT NULL,
+  customer TEXT NOT NULL,         -- libellé du client au moment de l'émission
+  total_excl_cents INTEGER NOT NULL,
+  total_vat_cents INTEGER NOT NULL,
+  total_incl_cents INTEGER NOT NULL,
+  exported_at TEXT
+);
+
+CREATE TABLE invoice_lines (
+  id TEXT PRIMARY KEY,
+  invoice_id TEXT NOT NULL REFERENCES invoices (id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  category TEXT NOT NULL,
+  quantity REAL NOT NULL,
+  unit_price_cents INTEGER NOT NULL,
+  vat_rate REAL NOT NULL,
+  total_cents INTEGER NOT NULL
+);
+CREATE INDEX invoice_lines_invoice_idx ON invoice_lines (invoice_id);
+
+-- ===================== US2 : rapport d'événement (table créée avec US8, qui le consulte avant l'émission) =====================
+-- Un rapport par événement, rédigé par le maître d'hôtel affecté. Brouillon, puis « Envoyer le rapport ».
+CREATE TABLE event_reports (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE REFERENCES events (id) ON DELETE CASCADE,
+  author_id TEXT NOT NULL REFERENCES users (id),
+  course TEXT,            -- déroulement
+  incidents TEXT,
+  client_remarks TEXT,    -- remarques du client
+  gaps TEXT,              -- écarts constatés (quantités, horaires)
+  status TEXT NOT NULL DEFAULT 'brouillon' CHECK (status IN ('brouillon','envoye')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  sent_at TEXT
+);
+
 -- ===================== Notifications dans l'application (US6, US3, US2, US7…) =====================
 -- Pas d'e-mail : une cloche dans l'en-tête, une liste lue / non lue, un lien vers le dossier.
 -- Le texte ne contient JAMAIS de donnée financière (il peut être lu par le terrain).

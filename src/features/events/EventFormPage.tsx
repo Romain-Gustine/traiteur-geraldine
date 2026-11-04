@@ -8,7 +8,7 @@ import { checkPrepareQuote, getMissingFields, REQUIRED_FIELD_LABELS, type Requir
 import { formatDate, formatTime } from '../../domain/format'
 import { SERVICE_TYPES, SERVICE_TYPE_LABELS } from '../../domain/serviceTypes'
 import { isEditableInPhase1, STATUS_LABELS } from '../../domain/statuses'
-import { Button, Card, Input, Select, StatusBadge, Textarea, useToast } from '../../ui'
+import { Badge, Button, Card, Input, Select, StatusBadge, Textarea, useToast } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { ClientPicker } from './ClientPicker'
 import { emptyForm, formFromEvent, toDraft, toEventInput, type FormState } from './formState'
@@ -123,6 +123,7 @@ export function EventFormPage() {
       <div className="flex flex-wrap items-center gap-4">
         <h1 className="text-4xl">{event ? event.reference : 'Nouvelle demande'}</h1>
         {event && <StatusBadge status={event.status} />}
+        {event?.invoiceNumber && <Badge tone="ok">{`Facturé (${event.invoiceNumber})`}</Badge>}
       </div>
 
       {missing.length > 0 && (

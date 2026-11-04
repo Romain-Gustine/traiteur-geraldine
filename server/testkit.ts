@@ -14,6 +14,7 @@ export type TestApi = {
   call: (method: string, path: string, body?: unknown, cookie?: string) => Promise<Res>
   loginAs: (email: string) => Promise<string>
   emailOf: (role: string, subtype?: string) => string
+  bytes: (path: string, cookie: string) => Promise<Uint8Array>
   close: () => void
 }
 
@@ -41,7 +42,8 @@ export async function startTestApi(): Promise<TestApi> {
     expect(r.status).toBe(200)
     return r.setCookie!.split(';')[0]
   }
-  return { db, call, loginAs, emailOf, close: () => void server.close() }
+  const bytes = async (path: string, cookie: string) => new Uint8Array(await (await fetch(base + path, { headers: { Cookie: cookie } })).arrayBuffer())
+  return { db, call, loginAs, emailOf, bytes, close: () => void server.close() }
 }
 
 // Rôles de démonstration, pour les tests « chaque rôle ».

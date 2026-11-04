@@ -23,6 +23,7 @@ const FIELD_LABELS: Record<string, string> = {
   forcage_faisabilite: 'Forçage de la faisabilité',
   demande_modification: 'Demande de modification',
   affectation: 'Affectation',
+  facturation: 'Facturation',
   besoin_serveur: 'Besoin en serveurs',
   besoin_cuisinier: 'Besoin en cuisiniers',
   besoin_chauffeur: 'Besoin en chauffeurs',

@@ -74,5 +74,6 @@ export function menuOf(db: Db, eventId: string): { label: string; quantity: numb
     .all(eventId) as { label: string; quantity: number; unit: string }[]
 }
 
-// US8 : dossiers clôturés pas encore facturés (la facture est branchée dans la story US8).
-export const toInvoiceCount = (db: Db): number => (db.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'cloture'").get() as { n: number }).n
+// US8 : dossiers clôturés pas encore facturés.
+export const toInvoiceCount = (db: Db): number =>
+  (db.prepare("SELECT COUNT(*) AS n FROM events e WHERE e.status = 'cloture' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.event_id = e.id)").get() as { n: number }).n
