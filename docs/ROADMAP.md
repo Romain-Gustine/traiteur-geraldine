@@ -6,7 +6,7 @@ Règle : **une user story par session**. Application **100 % locale** : aucun d�
 |---|---|---|
 | 0 | Socle, design system, connexion, seed, documentation | Fait |
 | 1 | US12 Centraliser une demande client | Fait |
-| 2 | US4B Contrôler le prix et la marge | À faire |
+| 2 | US4B Contrôler le prix et la marge | Fait |
 | 3 | US4A Contrôler la faisabilité avant de valider un devis | À faire |
 | 4 | US7 Affecter le personnel et les véhicules | À faire |
 | 5 | US5 Consulter mon planning du jour | À faire |
@@ -20,13 +20,26 @@ Règle : **une user story par session**. Application **100 % locale** : aucun d�
 
 > Dépendances du backlog : US4A et US7 s’appuient sur US3 (absences). La table `absences` est créée dès la Phase 3 (US4A) avec des absences validées fictives dans le seed : les contrôles de disponibilité (Phases 3 et 4) fonctionnent donc dès maintenant. La Phase 10 (US3) n’ajoute que l’écran de saisie de l’employé et la validation par les RH.
 
-## Phase 2 — US4B Contrôler le prix et la marge
-- **Dépend de** : US12. **Tables à ajouter** : `price_overrides` (dérogations tracées). Ajouter une route de l'API (admin_ceo et responsable_cuisine) pour modifier `product_prices.min_price`.
+## Décisions prises à la fin de la Phase 1 (à confirmer avec le client quand c’est indiqué)
+- **Réinitialisation de mot de passe** : hors périmètre ; **limite du prototype** (un administrateur devrait recréer le compte).
+- **Dossiers** : tous les commerciaux voient et modifient tous les dossiers.
+- **Statut « Demande »** : conservé, **à confirmer avec le client** (le backlog ne liste que Devis, Commandé, En cours, Clôturé).
+- **Horaires** : facultatifs pour passer au devis, **obligatoires pour passer à « Commandé »** (contrôle de la validation, Phase 2).
+- **Prix minimum** : défini **par produit** (**confirmé**), modifiable par admin_ceo et responsable_cuisine.
+- **Validation de la commande** : par commercial et admin_ceo (**confirmé**) ; un devis sans ligne ne peut pas être validé (« Le devis ne contient aucune ligne »).
+- **Changement de prix minimum** : réévalue uniquement les dossiers au statut Devis ; les dossiers Commandé et suivants ne sont jamais rebloqués.
+- **Dérogation** : admin_ceo peut retirer une dérogation accordée, motif obligatoire, tracé dans l’historique.
+- **Rapports (US2)** : visibles par admin_ceo, commercial et rh_logistique (backlog US2-2).
+
+## Phase 2 — US4B Contrôler le prix et la marge (faite)
+- **Dépend de** : US12. **Table ajoutée** : `price_overrides` (dérogations tracées). **Routes** : `/api/pricing` (admin_ceo et responsable_cuisine : prix de vente et minimum, historique), `/api/events/:id/checks` et `/api/events/:id/validate`, `/api/events/lines/:id/override-request` (demande) et `/override` et `/override-revoke` (retrait, motif obligatoire) (admin_ceo seul).
+- **Action unique « Valider la commande » (Devis → Commandé)** : liste de contrôles dans `src/domain/orderValidation.ts` (`ORDER_CHECKS`), exécutée côté serveur. Chaque contrôle renvoie OK ou un motif bloquant en français. US4B y met trois contrôles (devis non vide, horaires, prix minimum) ; **US4A ajoutera la faisabilité en ajoutant un élément à la liste**, sans réécrire la route. Tant que US4A n’existe pas, une validation réussie passe directement à « Commandé ».
 - **Critères d’acceptation** :
-  - Associer à chaque produit un prix minimum, défini par le CEO ou la cuisine.
-  - Bloquer la validation d’un devis contenant une ligne sous ce minimum.
-  - Autoriser une dérogation du CEO, tracée avec son motif.
-- **À clarifier** : qui fixe le prix minimum, et à quel niveau (produit, formule, menu) ?
+  - US4B-1 : écran « Catalogue et prix » (prix de vente et minimum par produit, historique dans `audit_log`) ; un minimum supérieur au prix de vente est refusé.
+  - US4B-2 : toute ligne sous le minimum est signalée dans le devis (badge + « Prix inférieur au minimum de X € ») et bloque la validation, avec la liste des lignes.
+  - US4B-3 : seul admin_ceo accorde une dérogation, ligne par ligne, avec un motif obligatoire ; tracée (qui, quand, motif, prix accordé, minimum du moment). Elle tombe si le prix de la ligne change. Le commercial peut « Demander une dérogation » (ligne marquée en attente, visible de l’admin).
+- **Règles retenues** : la dérogation porte sur **un prix précis** ; une modification de la seule quantité ne la fait pas tomber ; si la cuisine relève ensuite le prix minimum, les lignes des dossiers **au statut Devis** sont réévaluées aussitôt, celles des dossiers Commandé et suivants ne sont plus signalées ni bloquées.
+- **Reste à clarifier avec le client** : niveau du prix minimum au-delà du produit (formule, menu) ; faut-il permettre de changer le prix minimum d’un devis déjà commandé (non prévu).
 
 ## Phase 3 — US4A Contrôler la faisabilité avant de valider un devis
 - **Dépend de** : US12 (et US3, voir note). **Tables à ajouter** : **`absences`** (créée dès cette phase), `feasibility_overrides`, `ingredients` / `stock_levels` (articles critiques, version minimale), éventuellement `vehicles`.

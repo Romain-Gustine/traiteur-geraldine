@@ -6,6 +6,7 @@ Sources : `docs/User stories (1).docx` (backlog), `docs/ROADMAP.md` (phases), `d
 
 ## Règles de travail
 - **Local uniquement, pas de déploiement.** Tout tourne sur la machine de l’utilisateur, sans clé, sans compte externe et sans action manuelle. Ne jamais proposer ni préparer de service hébergé (Supabase, Netlify, etc.) et ne pas toucher à `netlify.toml` : l’utilisateur s’occupera de la publication lui-même, plus tard.
+- **Environnement de l’utilisateur** : `npm run dev` tourne en permanence (ports 5173 et 3001, base `data/traiteur.db`). Pour tes tests, utilise une **instance séparée sur d’autres ports avec une base temporaire** ; ne fais **jamais** `npm run reset` sur sa base ; **préviens-le en fin de phase** si un changement de schéma impose un reset.
 - **Une user story par session.** Implémenter uniquement la phase demandée, puis **s’arrêter** et fournir : commande de lancement, adresse, comptes de démo, checklist de test manuel, questions ouvertes. Ne pas commencer la phase suivante.
 - Tester soi-même avant de rendre la main : lancer l’application, passer par l’API réelle, lancer Vitest.
 

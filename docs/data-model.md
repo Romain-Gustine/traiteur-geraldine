@@ -3,7 +3,7 @@
 Couvre toutes les Must (US12, US4A, US4B, US6, US7, US5, US1, US10, US8) et les Should (US2, US3, US9).
 Base **SQLite locale** (`data/traiteur.db`, ignorée par git) accessible uniquement par l'API Node (`server/`). Schéma dans `server/schema.sql`, volontairement en SQL portable (identifiants texte, dates ISO en texte, montants en centimes entiers) pour pouvoir brancher une base hébergée plus tard : seul `server/db.ts` est à adapter.
 
-**Créé aujourd’hui (Phases 0 et 1)** : `users`, `sessions`, `clients`, `products`, `product_prices`, `events`, `quote_lines`, `quote_line_prices`, `audit_log`, `reference_counters`. Les autres tables sont décrites ici et seront ajoutées dans `server/schema.sql`, phase par phase (**`absences` dès la Phase 3 / US4A**, avec absences validées fictives dans le seed).
+**Créé aujourd’hui (Phases 0 à 2)** : `users`, `sessions`, `clients`, `products`, `product_prices`, `events`, `quote_lines`, `quote_line_prices`, `audit_log`, `reference_counters`, `price_overrides` (Phase 2). Les autres tables sont décrites ici et seront ajoutées dans `server/schema.sql`, phase par phase (**`absences` dès la Phase 3 / US4A**, avec absences validées fictives dans le seed).
 
 ```mermaid
 erDiagram
@@ -40,7 +40,7 @@ erDiagram
   quote_lines { uuid id PK uuid event_id FK uuid product_id FK text label numeric quantity int position }
   quote_line_prices { uuid quote_line_id PK numeric unit_price }
   audit_log { bigint id PK text table_name uuid record_id uuid event_id text field text old_value text new_value uuid changed_by timestamptz changed_at }
-  price_overrides { uuid id PK uuid event_id FK uuid quote_line_id FK uuid approved_by FK text reason timestamptz at }
+  price_overrides { text id PK text event_id FK text quote_line_id FK text status "demandee, accordee, tombee" int price_cents int min_price_cents text requested_by FK text requested_at text approved_by FK text approved_at text reason }
   feasibility_overrides { uuid id PK uuid event_id FK uuid approved_by FK text blocked_reason text justification timestamptz at }
   vehicles { uuid id PK text name text plate int capacity }
   assignments { uuid id PK uuid event_id FK uuid profile_id FK "nullable" uuid vehicle_id FK "nullable" text role_on_event }
@@ -68,7 +68,8 @@ erDiagram
 | Brouillon incomplet (US12-2) | Colonnes facultatives ; une contrainte `CHECK` empêche tout statut au-delà de « demande » si client, date, lieu, nombre de personnes ou type manquent (US12-3). |
 | Statuts (US12, US4A, US10) | Enum `event_status` ; règles de transition dans `src/domain/statuses.ts`. |
 | Flexi-jobs (US7, US3) | Profils comme les autres, `field_subtype = 'flexi_job'`. Leurs disponibilités passent par `absences`. |
-| Dérogations tracées (US4A, US4B) | Tables `feasibility_overrides` et `price_overrides` (qui, motif, quand). |
+| Dérogations tracées (US4A, US4B) | Tables `feasibility_overrides` (Phase 3) et `price_overrides` (Phase 2 : qui, quand, motif, prix accordé, minimum au moment de la décision). Une dérogation de prix porte sur **un prix précis** : si le prix de la ligne change, elle passe à « tombee » (`audit_log` en garde la trace) ; il en va de même quand admin_ceo la retire (motif obligatoire, tracé). Un changement de prix minimum ne réévalue que les dossiers au statut Devis. |
+| Validation de commande (US4B, US4A) | Liste de contrôles pures `ORDER_CHECKS` (devis non vide, horaires, prix minimum) (`src/domain/orderValidation.ts`) exécutée par le serveur ; chaque contrôle renvoie OK ou un motif bloquant. US4A ajoutera la faisabilité à la même liste. |
 
 ## Rôles et accès aux données (état Phases 0-1, appliqués par l’API)
 
@@ -78,6 +79,10 @@ erDiagram
 | clients, events, quote_lines | lecture/écriture | lecture/écriture | — | — |
 | quote_line_prices (via les routes de lignes de devis) | lecture/écriture | lecture/écriture | — (Phase 9 : lecture) | — |
 | product_prices (champ `salePrice` du catalogue) | lecture | lecture | lecture | jamais envoyé |
+| product_prices : prix de vente **et minimum** (`/api/pricing`) | lecture/écriture | — | — | responsable_cuisine : lecture/écriture ; autres : jamais envoyé |
+| prix minimum d’une ligne de devis (routes de lignes) | lecture | lecture | — | jamais envoyé |
+| price_overrides : demande | lecture | demande, lecture | — | — |
+| price_overrides : octroi et retrait | octroi / retrait (motif obligatoire) | — | — | — |
 | products (sans prix) | lecture | lecture | lecture | lecture |
 | audit_log | lecture | lecture | — | — |
 
@@ -87,8 +92,9 @@ erDiagram
 - **Authentification maison** : mots de passe hachés avec bcrypt (bibliothèque `bcryptjs`, algorithme bcrypt en JavaScript pur, sans compilation), session par cookie `httpOnly` ; seul le hachage du jeton est stocké. Blocage d’une minute après 5 échecs pour un même e-mail.
 - **Absences (US3)** : table `absences` créée dès la Phase 3 (US4A), avec absences validées fictives dans le seed ; US3 ajoutera la saisie et la validation par les RH.
 - **« Demande » est un statut ajouté par nous** pour le brouillon. Le backlog liste Devis, Commandé, En cours, Clôturé.
-- **Le responsable_cuisine devra pouvoir modifier le prix minimum en Phase 2 (US4B).** Aujourd’hui aucune route n’écrit dans `product_prices` ; la route de modification (admin_ceo et responsable_cuisine) sera ajoutée en Phase 2.
-- **Prix minimum défini au niveau du produit** (pas de la formule ou du menu), en attendant la réponse du client (US4B).
+- **Prix minimum défini au niveau du produit** (décision), modifiable par admin_ceo et responsable_cuisine (`PUT /api/pricing/:productId`, historisé). Niveau formule ou menu : à confirmer avec le client.
+- **Décisions de la Phase 2** : prix minimum par produit et validation par commercial et admin_ceo (confirmés) ; devis vide non validable ; réévaluation du minimum limitée aux dossiers en Devis ; retrait d’une dérogation par admin_ceo avec motif.
+- **Décisions de fin de Phase 1** : réinitialisation de mot de passe hors périmètre (limite du prototype) ; tous les commerciaux voient et modifient tous les dossiers ; statut « Demande » conservé (à confirmer avec le client) ; horaires facultatifs pour le devis, obligatoires pour « Commandé » ; rapports US2 visibles par admin_ceo, commercial et rh_logistique.
 - **Winbooks (US8)** : l’export sera un fichier fictif. À valider avec le client : Winbooks reste-t-il l’outil de comptabilité, et quel format d’import ? Sans réponse, un export CSV générique suffit pour la démonstration.
 - **Absences (US3)** : le backlog est contradictoire (les cuisiniers encodent eux-mêmes, mais sont peu à l’aise avec le numérique). Le modèle permet les deux (saisie par l’employé ou par les RH pour lui).
 - **Recherche de la liste (US12-4)** : filtrée côté interface, suffisant pour quelques centaines de dossiers. À déplacer côté base si le volume augmente.
