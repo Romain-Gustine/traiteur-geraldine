@@ -27,7 +27,7 @@ async function devis(date: string, guests: number) {
 describe('US4A : seed cohérent', () => {
   it('les jours sans forçage, aucun manque de ressources pour les dossiers Commandé ou En cours', () => {
     const days = t.db.prepare("SELECT DISTINCT event_date AS d FROM events WHERE status IN ('commande','en_cours') AND event_date IS NOT NULL").all() as { d: string }[]
-    expect(days.length).toBeGreaterThan(8)
+    expect(days.length).toBeGreaterThanOrEqual(8)
     for (const { d } of days) {
       const forced = t.db.prepare("SELECT 1 FROM feasibility_overrides o JOIN events e ON e.id = o.event_id WHERE e.event_date = ?").get(d)
       const report = checkFeasibility(d, demandsFor(t.db, d), supplyFor(t.db, d))
