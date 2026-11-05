@@ -13,6 +13,9 @@ export class ApiError extends Error {
   }
 }
 
+// Vrai si l'erreur signifie « le serveur n'est pas joignable » (et non une erreur métier).
+export const isServerDown = (e: unknown): boolean => e instanceof ApiError && e.status === 0
+
 export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
@@ -23,8 +26,12 @@ export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: st
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
-    throw new ApiError(0, 'Le serveur local ne répond pas. Vérifiez que « npm run dev » est lancé.')
+    throw new ApiError(0, 'Le serveur ne répond pas. Réessayez dans une minute.')
   }
+  // Serveur en cours de démarrage (proxy 502/503/504) ou réponse qui n'est pas du JSON (page d'attente, index.html) :
+  // on le traite comme « serveur indisponible » plutôt que comme une donnée valide.
+  const isJson = res.headers.get('content-type')?.includes('application/json') ?? false
+  if (res.status >= 502 || (res.ok && !isJson)) throw new ApiError(0, 'Le serveur ne répond pas. Réessayez dans une minute.')
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? 'Une erreur est survenue.', data)
   return data as T

@@ -9,6 +9,9 @@ import type { Db } from './db.ts'
 import { nowIso } from './db.ts'
 
 export const COOKIE_NAME = 'sid'
+// Déploiement : derrière le HTTPS de l'hébergeur, le cookie de session n'est envoyé qu'en connexion sécurisée.
+export const sessionCookieOptions = (maxAgeMs: number) =>
+  ({ httpOnly: true, sameSite: 'lax', path: '/', maxAge: maxAgeMs, secure: process.env.NODE_ENV === 'production' }) as const
 const SESSION_HOURS = 8
 
 export type SessionUser = {

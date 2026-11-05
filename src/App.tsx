@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { homePath } from './domain/roles'
 import { AuthProvider, useAuth } from './features/auth/AuthContext'
 import { RequireAuth, RequireModule } from './features/auth/guards'
+import { ServerStartingScreen } from './features/auth/ServerStartingScreen'
 import { LoginPage } from './features/auth/LoginPage'
 import { AbsencesHrPage } from './features/absences/AbsencesHrPage'
 import { MyAbsencesPage } from './features/absences/MyAbsencesPage'
@@ -31,11 +32,11 @@ function RootRedirect() {
   return <Navigate to={profile ? homePath(profile.role) : '/login'} replace />
 }
 
-export default function App() {
+// Si l'API ne répond pas, on affiche l'écran d'attente à la place de toute l'application.
+function Routing() {
+  const { serverDown, loading, retry } = useAuth()
+  if (serverDown) return <ServerStartingScreen retrying={loading} onRetry={retry} />
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/" element={<RootRedirect />} />
@@ -97,6 +98,15 @@ export default function App() {
               </Route>
             </Route>
           </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <Routing />
         </AuthProvider>
       </ToastProvider>
     </BrowserRouter>

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import type { Db } from '../db.ts'
-import { COOKIE_NAME, createSession, destroySession, readCookie, verifyPassword } from '../auth.ts'
+import { COOKIE_NAME, createSession, sessionCookieOptions, destroySession, readCookie, verifyPassword } from '../auth.ts'
 
 // Anti-force brute simple : 5 échecs pour un même e-mail = blocage d'une minute (en mémoire).
 const failures = new Map<string, { count: number; until: number }>()
@@ -29,7 +29,7 @@ export function authRoutes(db: Db) {
     failures.delete(email)
 
     const { token, maxAgeMs } = createSession(db, user.id)
-    res.cookie(COOKIE_NAME, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: maxAgeMs })
+    res.cookie(COOKIE_NAME, token, sessionCookieOptions(maxAgeMs))
     res.json(loadProfile(db, user.id))
   })
 

@@ -1,4 +1,6 @@
 import express from 'express'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { loadUser, sameOriginOnly } from './auth.ts'
 import type { Db } from './db.ts'
 import { absenceRoutes } from './routes/absences.ts'
@@ -19,9 +21,13 @@ import { sessionRoutes } from './routes/session.ts'
 import { sheetRoutes } from './routes/sheets.ts'
 
 // Application Express (sans écoute réseau, pour pouvoir la tester).
-export function createApp(db: Db) {
+// `staticDir` : dossier du front compilé (dist). Renseigné en production pour que ce serveur serve aussi l'interface.
+export function createApp(db: Db, options: { staticDir?: string } = {}) {
   const app = express()
   app.disable('x-powered-by')
+  app.set('trust proxy', 1) // derrière le proxy HTTPS de l'hébergeur
+  // Sonde de santé (sans session, sans donnée) : utilisée par l'hébergeur pour savoir que le serveur est prêt.
+  app.get('/api/health', (_req, res) => void res.json({ status: 'ok' }))
   app.use(express.json({ limit: '100kb' }))
   app.use(sameOriginOnly)
   app.use(loadUser(db))
@@ -44,6 +50,15 @@ export function createApp(db: Db) {
   app.use('/api/notifications', notificationRoutes(db))
 
   app.use('/api', (_req, res) => void res.status(404).json({ error: 'Route inconnue.' }))
+  // Production : fichiers du front, et index.html pour toute autre route (liens directs et F5 avec React Router).
+  const { staticDir } = options
+  if (staticDir && existsSync(join(staticDir, 'index.html'))) {
+    app.use(express.static(staticDir))
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+      res.sendFile(join(staticDir, 'index.html'))
+    })
+  }
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error(err)
     res.status(500).json({ error: 'Une erreur est survenue côté serveur. Réessayez ; si elle persiste, prévenez l’administrateur.' })

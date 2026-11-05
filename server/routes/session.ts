@@ -4,7 +4,7 @@
 
 import { Router } from 'express'
 import { DEMO_ACCOUNTS } from '../../src/features/auth/demoData.ts'
-import { ALL_ROLES, COOKIE_NAME, createSession, destroySession, readCookie, requireRole } from '../auth.ts'
+import { ALL_ROLES, COOKIE_NAME, createSession, destroySession, sessionCookieOptions, readCookie, requireRole } from '../auth.ts'
 import type { Db } from '../db.ts'
 import { loadProfile } from './auth.ts'
 
@@ -31,7 +31,7 @@ export function sessionRoutes(db: Db) {
     const old = readCookie(req, COOKIE_NAME)
     if (old) destroySession(db, old)
     const { token, maxAgeMs } = createSession(db, userId)
-    res.cookie(COOKIE_NAME, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: maxAgeMs })
+    res.cookie(COOKIE_NAME, token, sessionCookieOptions(maxAgeMs))
     res.json(loadProfile(db, userId))
   })
 

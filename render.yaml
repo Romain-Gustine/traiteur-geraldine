@@ -1,0 +1,19 @@
+# Blueprint Render : un seul service web gratuit (Express sert l'API et l'interface).
+services:
+  - type: web
+    name: traiteur-geraldine
+    runtime: node
+    plan: free
+    region: frankfurt
+    # --include=dev : le build (TypeScript, Vite, Tailwind) a besoin des dépendances de développement.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.11.0
+      # Base recréée et remplie avec les données fictives à chaque démarrage (disque éphémère).
+      - key: DB_PATH
+        value: /tmp/traiteur.db
