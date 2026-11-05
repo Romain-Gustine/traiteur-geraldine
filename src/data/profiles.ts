@@ -22,3 +22,8 @@ export async function fetchCurrentProfile(): Promise<Profile | null> {
 export const login = (email: string, password: string) => api<Profile>('POST', '/auth/login', { email, password })
 
 export const logout = () => api<{ ok: true }>('POST', '/auth/logout')
+
+// Changement de rôle en un clic : le serveur ouvre une vraie session du compte choisi (nouveau cookie).
+export type SwitchAccount = { id: string; firstName: string; role: Role; fieldSubtype: FieldSubtype | null }
+export const listSwitchAccounts = () => api<SwitchAccount[]>('GET', '/session/accounts')
+export const switchSession = (userId: string) => api<Profile>('POST', '/session/switch', { userId })

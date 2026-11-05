@@ -1,13 +1,10 @@
-import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Eye, EyeOff, LogIn } from 'lucide-react'
 import { homePath } from '../../domain/roles'
 import { Button, Input } from '../../ui'
 import { useAuth } from './AuthContext'
-
-// Comptes de démonstration : chargés uniquement en développement (import.meta.env.DEV vaut false en production,
-// le bloc est alors retiré du build).
-const DemoAccounts = import.meta.env.DEV ? lazy(() => import('./DemoAccounts')) : null
+import DemoAccounts from './DemoAccounts'
 
 export function LoginPage() {
   const { profile, loading, signIn } = useAuth()
@@ -71,11 +68,7 @@ export function LoginPage() {
           </Button>
         </form>
 
-        {DemoAccounts && (
-          <Suspense fallback={null}>
-            <DemoAccounts disabled={submitting} onPick={(e, p) => void login(e, p)} />
-          </Suspense>
-        )}
+        <DemoAccounts disabled={submitting} onPick={(e, p) => void login(e, p)} />
       </div>
     </main>
   )

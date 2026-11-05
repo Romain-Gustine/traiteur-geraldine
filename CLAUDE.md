@@ -28,7 +28,7 @@ Adresses : front http://localhost:5173, API http://127.0.0.1:3001 (le front rela
 - Les prix, montants et marges ne sont **jamais renvoyés** aux rôles non autorisés, même en appelant l’API directement : tables séparées (`product_prices`, `quote_line_prices`) et lecture conditionnée au rôle. Tout nouvel endpoint qui touche à l’argent doit avoir un test dans `server/api.test.ts` prouvant qu’un rôle terrain n’en reçoit rien.
 - Authentification : mots de passe hachés (bcrypt), session par cookie `httpOnly` + `SameSite=Lax`, contrôle d’origine sur les requêtes qui modifient des données, blocage temporaire après échecs répétés.
 - La référence EV-AAAA-NNNN et l’historique (`audit_log`) sont gérés par le serveur dans la même transaction que la modification, jamais par le navigateur.
-- Données exclusivement fictives. Le bloc « Comptes de démonstration » n’existe qu’en `import.meta.env.DEV`.
+- Données exclusivement fictives. **Décision de projet : le changement de rôle en un clic et le bloc « Comptes de démonstration » de l’écran de connexion sont des fonctionnalités permanentes**, actives partout et toujours (local comme build de production) : aucune variable d’environnement, aucun « mode démo », aucune condition sur `import.meta.env.DEV`. Le changement de rôle (`POST /api/session/switch`, menu « Changer de rôle » au bas de la barre latérale) ouvre une **vraie** session du compte choisi côté serveur (nouveau cookie) ; il exige une session ouverte et n’accepte que des comptes existants. À remplacer par une vraie gestion des accès si l’application contenait un jour des données réelles.
 - Le serveur n’écoute que sur 127.0.0.1.
 
 ## Rôles

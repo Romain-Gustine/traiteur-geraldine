@@ -56,6 +56,7 @@ export type AppModule = {
   roles: readonly Role[]
   available: boolean // false = pas encore construit : absent de la navigation
   nav?: boolean // false = accessible par lien seulement (ex. la fiche d'un événement)
+  subPaths?: readonly string[] // autres préfixes d'URL qui dépendent du même module (ex. /factures/:id pour « À facturer »)
 }
 
 const INTERNAL: readonly Role[] = ROLES
@@ -72,7 +73,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'mes_evenements', label: 'Mes événements', path: '/mes-evenements', roles: ['maitre_hotel'], available: true }, // US1, US5
   { id: 'achats', label: 'Production et achats', path: '/achats', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US9
   { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US4B
-  { id: 'a_facturer', label: 'À facturer', path: '/a-facturer', roles: ['admin_ceo', 'facturation'], available: true }, // US8
+  { id: 'a_facturer', label: 'À facturer', path: '/a-facturer', roles: ['admin_ceo', 'facturation'], available: true, subPaths: ['/factures'] }, // US8
   { id: 'rapports', label: 'Rapports d’événements', path: '/rapports', roles: ['admin_ceo', 'commercial', 'rh_logistique', 'facturation'], available: true }, // US2
   { id: 'mes_absences', label: 'Mes absences', path: '/mes-absences', roles: INTERNAL, available: true }, // US3
   { id: 'fiche_evenement', label: 'Fiche événement', path: '/fiche', roles: INTERNAL, available: true, nav: false }, // US1
@@ -107,3 +108,16 @@ export function homePath(role: Role): string {
 // Chemin de la fiche d'un événement selon le rôle : dossier complet (prix) pour les rôles commerciaux, fiche simplifiée pour les autres.
 export const eventPath = (role: Role, eventId: string): string => (role === 'admin_ceo' || role === 'commercial' ? `/dossiers/${eventId}` : `/fiche/${eventId}`)
 export const TERRAIN_ROLES = TERRAIN
+
+// Changement de rôle en un clic : la page en cours reste-t-elle autorisée pour le nouveau rôle ?
+// Les notifications sont ouvertes à tous les rôles ; le reste dépend du module (page de liste ou page de détail).
+export function canAccessPath(role: Role, pathname: string): boolean {
+  if (pathname === '/notifications') return true
+  const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`)
+  return MODULES.some((m) => m.available && m.roles.includes(role) && [m.path, ...(m.subPaths ?? [])].some(under))
+}
+
+// Libellé d'un compte dans le sélecteur : « Commercial — Sophie », « Chauffeur — Luc » (le sous-type précise le rôle terrain).
+export function accountLabel(role: Role, fieldSubtype: FieldSubtype | null, firstName: string): string {
+  return `${fieldSubtype ? FIELD_SUBTYPE_LABELS[fieldSubtype] : ROLE_LABELS[role]} — ${firstName}`
+}

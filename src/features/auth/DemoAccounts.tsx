@@ -1,11 +1,11 @@
 import { FIELD_SUBTYPE_LABELS, ROLE_LABELS } from '../../domain/roles'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from './demoData'
 
-// Affiché UNIQUEMENT en développement (voir LoginPage). Connexion en un clic avec un compte de chaque rôle.
+// Toujours affiché (projet entièrement fictif). Connexion en un clic avec un compte de chaque rôle.
 export default function DemoAccounts({ disabled, onPick }: { disabled: boolean; onPick: (email: string, password: string) => void }) {
   return (
     <details className="mt-6 rounded-ui border border-line bg-surface p-4 text-sm">
-      <summary className="min-h-11 cursor-pointer py-2 font-medium text-muted">Comptes de démonstration (développement)</summary>
+      <summary className="min-h-11 cursor-pointer py-2 font-medium text-muted">Comptes de démonstration</summary>
       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
         {DEMO_ACCOUNTS.map((a) => (
           <li key={a.email}>

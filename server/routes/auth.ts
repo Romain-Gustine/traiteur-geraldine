@@ -48,10 +48,10 @@ export function authRoutes(db: Db) {
   return r
 }
 
-type Profile = { id: string; firstName: string; lastName: string; role: string; fieldSubtype: string | null }
+export type Profile = { id: string; firstName: string; lastName: string; role: string; fieldSubtype: string | null }
 const profileOf = (u: Profile): Profile => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, role: u.role, fieldSubtype: u.fieldSubtype })
 
-function loadProfile(db: Db, id: string): Profile {
+export function loadProfile(db: Db, id: string): Profile {
   const u = db.prepare('SELECT id, first_name, last_name, role, field_subtype FROM users WHERE id = ?').get(id) as {
     id: string; first_name: string; last_name: string; role: string; field_subtype: string | null
   }

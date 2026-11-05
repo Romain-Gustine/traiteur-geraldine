@@ -1,5 +1,5 @@
 // Comptes de démonstration : données exclusivement fictives.
-// Partagé entre le script de seed (Node) et le bloc « Comptes de démonstration » (mode développement uniquement).
+// Partagé entre le script de seed (Node) et le bloc « Comptes de démonstration » et le menu « Changer de rôle ».
 
 import type { FieldSubtype, Role } from '../../domain/roles.ts'
 

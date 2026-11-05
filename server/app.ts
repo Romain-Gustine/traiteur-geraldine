@@ -15,6 +15,7 @@ import { pricingRoutes } from './routes/pricing.ts'
 import { productRoutes } from './routes/products.ts'
 import { purchasingRoutes } from './routes/purchasing.ts'
 import { reportRoutes } from './routes/reports.ts'
+import { sessionRoutes } from './routes/session.ts'
 import { sheetRoutes } from './routes/sheets.ts'
 
 // Application Express (sans écoute réseau, pour pouvoir la tester).
@@ -26,6 +27,7 @@ export function createApp(db: Db) {
   app.use(loadUser(db))
 
   app.use('/api/auth', authRoutes(db))
+  app.use('/api/session', sessionRoutes(db))
   app.use('/api/clients', clientRoutes(db))
   app.use('/api/products', productRoutes(db))
   app.use('/api/pricing', pricingRoutes(db))

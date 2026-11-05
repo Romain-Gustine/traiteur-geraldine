@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { fetchCurrentProfile, login, logout, type Profile } from '../../data/profiles'
+import { fetchCurrentProfile, login, logout, switchSession, type Profile } from '../../data/profiles'
 import { ApiError } from '../../data/http'
 
 type AuthState = {
@@ -7,6 +7,7 @@ type AuthState = {
   profile: Profile | null
   signIn: (email: string, password: string) => Promise<string | null> // renvoie un message d'erreur ou null
   signOut: () => Promise<void>
+  switchTo: (userId: string) => Promise<Profile> // ouvre une vraie session du compte choisi (lève ApiError si refusé)
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -44,7 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  return <AuthContext.Provider value={{ loading, profile, signIn, signOut }}>{children}</AuthContext.Provider>
+  const switchTo = async (userId: string) => {
+    const next = await switchSession(userId)
+    setProfile(next)
+    return next
+  }
+
+  return <AuthContext.Provider value={{ loading, profile, signIn, signOut, switchTo }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth(): AuthState {

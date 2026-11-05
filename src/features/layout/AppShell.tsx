@@ -4,6 +4,7 @@ import { LogOut, Menu, X } from 'lucide-react'
 import { FIELD_SUBTYPE_LABELS, ROLE_LABELS, modulesForRole } from '../../domain/roles'
 import { useAuth } from '../auth/AuthContext'
 import { NotificationBell } from '../notifications/NotificationBell'
+import { RoleSwitcher } from './RoleSwitcher'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center gap-3 rounded-ui px-3 py-2 ${isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-accent-soft'}`
@@ -34,6 +35,7 @@ export function AppShell() {
         <span className="block font-medium">{profile.firstName} {profile.lastName}</span>
         <span className="block text-sm text-muted">{roleText}</span>
       </p>
+      <RoleSwitcher onSwitched={() => setOpen(false)} />
       <button
         type="button"
         onClick={async () => {
@@ -54,7 +56,7 @@ export function AppShell() {
           <div>
             <div className="flex items-start justify-between gap-2">
               <p className="font-display text-3xl font-semibold leading-tight">Traiteur Géraldine</p>
-              <NotificationBell />
+              <NotificationBell key={profile.id} />
             </div>
             <span className="mt-2 block h-px w-12 bg-rule" aria-hidden />
           </div>
@@ -67,7 +69,7 @@ export function AppShell() {
         <div className="flex items-center justify-between px-4 py-2">
           <p className="font-display text-2xl font-semibold">Traiteur Géraldine</p>
           <div className="flex items-center gap-1">
-          <NotificationBell />
+          <NotificationBell key={profile.id} />
           <button
             type="button"
             aria-expanded={open}
@@ -89,7 +91,7 @@ export function AppShell() {
       </header>
 
       <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-10">
-        <div className="mx-auto max-w-5xl">
+        <div key={profile.id} className="mx-auto max-w-5xl">
           <Outlet />
         </div>
       </main>

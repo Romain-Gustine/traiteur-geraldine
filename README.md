@@ -59,7 +59,9 @@ Le seed ajoute aussi du personnel fictif (`serveur2@…` à `serveur12@…`, `cu
 
 Une **cloche** (en-tête) affiche les notifications dans l’application (pas d’e-mail).
 
-La page de connexion affiche aussi, en mode développement uniquement, un bloc « Comptes de démonstration » (connexion en un clic).
+La page de connexion affiche toujours un bloc « Comptes de démonstration » (connexion en un clic).
+
+**Changer de rôle en un clic** : en bas de la barre latérale (dans le menu sur mobile), juste au-dessus de « Se déconnecter », le menu « Changer de rôle » liste les comptes de démonstration (ex. « Commercial — Sophie ») ; un clic ouvre une vraie session de ce compte côté serveur (nouveau cookie), sans repasser par l’écran de connexion. Les droits de l’API sont exactement ceux du rôle choisi. Cette fonction est permanente (le projet est entièrement fictif) : il n’y a ni variable d’environnement ni mode démo à activer.
 
 ## Autres commandes
 - `npm test` : tests des règles métier et des droits d’accès de l’API (Vitest).
