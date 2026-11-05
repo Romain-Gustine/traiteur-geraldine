@@ -49,43 +49,46 @@ export function AppShell() {
     </div>
   )
 
+  // Cause du bug « Se déconnecter » hors écran : la barre latérale était un élément flex étiré sur toute la hauteur de la
+  // PAGE (min-h-screen + justify-between), donc son bas se retrouvait tout en bas des pages longues (ex. tableau de bord).
+  // Correction ici, pour toutes les pages : barre fixe pleine hauteur d'écran (sticky + h-dvh), seule la liste des modules
+  // défile si elle est longue ; le bas (Changer de rôle + Se déconnecter) reste toujours visible.
   return (
     <div className="min-h-screen md:flex print:block">
-      <aside className="hidden w-[var(--sidebar-w)] shrink-0 flex-col justify-between border-r border-line bg-surface p-5 md:flex print:hidden">
-        <div className="space-y-8">
-          <div>
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-display text-3xl font-semibold leading-tight">Traiteur Géraldine</p>
-              <NotificationBell key={profile.id} />
-            </div>
-            <span className="mt-2 block h-px w-12 bg-rule" aria-hidden />
+      <aside className="sticky top-0 hidden h-dvh w-[var(--sidebar-w)] shrink-0 flex-col border-r border-line bg-surface p-5 md:flex print:hidden">
+        <div className="shrink-0">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-display text-3xl font-semibold leading-tight">Traiteur Géraldine</p>
+            <NotificationBell key={profile.id} />
           </div>
-          {nav}
+          <span className="mt-2 block h-px w-12 bg-rule" aria-hidden />
         </div>
-        {user}
+        <div className="mt-8 min-h-0 flex-1 overflow-y-auto">{nav}</div>
+        <div className="mt-4 shrink-0">{user}</div>
       </aside>
 
       <header className="sticky top-0 z-30 border-b border-line bg-surface md:hidden print:hidden">
         <div className="flex items-center justify-between px-4 py-2">
           <p className="font-display text-2xl font-semibold">Traiteur Géraldine</p>
           <div className="flex items-center gap-1">
-          <NotificationBell key={profile.id} />
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls="menu-mobile"
-            onClick={() => setOpen((o) => !o)}
-            className="flex min-h-11 items-center gap-2 rounded-ui px-3 hover:bg-accent-soft"
-          >
-            {open ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
-            {open ? 'Fermer' : 'Menu'}
-          </button>
+            <NotificationBell key={profile.id} />
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="menu-mobile"
+              onClick={() => setOpen((o) => !o)}
+              className="flex min-h-11 items-center gap-2 rounded-ui px-3 hover:bg-accent-soft"
+            >
+              {open ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
+              {open ? 'Fermer' : 'Menu'}
+            </button>
           </div>
         </div>
         {open && (
-          <div id="menu-mobile" className="space-y-4 border-t border-line p-4">
-            {nav}
-            {user}
+          // Le menu tient dans l'écran : les modules défilent, « Changer de rôle » et « Se déconnecter » restent en bas.
+          <div id="menu-mobile" className="flex max-h-[calc(100dvh-4rem)] flex-col gap-4 border-t border-line p-4">
+            <div className="min-h-0 flex-1 overflow-y-auto">{nav}</div>
+            <div className="shrink-0">{user}</div>
           </div>
         )}
       </header>

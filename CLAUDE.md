@@ -42,6 +42,8 @@ admin_ceo, commercial, rh_logistique, responsable_cuisine, maitre_hotel, employe
 - Coins 8 px, ombres très légères, pas de dégradés, pas d’émojis, icônes lucide-react avec libellé.
 
 ## Utilisabilité
+Mise en page commune (`src/features/layout/AppShell.tsx`) : barre latérale desktop **fixe et pleine hauteur d’écran** (`sticky` + `h-dvh`), seule la liste des modules défile ; le bas (« Changer de rôle », « Se déconnecter ») est toujours visible. Menu mobile contenu dans l’écran, mêmes deux contrôles en bas. Ne jamais remettre une barre étirée sur la hauteur de la page. Garde-fou : `e2e/03-layout.spec.ts`.
+
 Zones cliquables ≥ 44 px (56 px pour l’action principale sur mobile). Un seul bouton principal par écran, libellés explicites (« Enregistrer le brouillon »). Vocabulaire métier, erreurs qui disent quoi faire. Toast après chaque enregistrement, confirmation avant toute action irréversible. Contraste WCAG AA, clavier, focus visible.
 
 ## Formats

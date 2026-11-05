@@ -66,7 +66,7 @@ La page de connexion affiche toujours un bloc « Comptes de démonstration » (c
 ## Autres commandes
 - `npm test` : tests des règles métier et des droits d’accès de l’API (Vitest).
 - `npm run build` : compile le front pour vérification.
-- `npm run test:e2e` : test de bout en bout (Playwright) sur une **instance séparée** (ports 5273 et 3101, base temporaire) ; il génère les captures dans `docs/captures/`. Première fois : `npx playwright install chromium`.
+- `npm run test:e2e` : tests de bout en bout (Playwright) sur une **instance séparée** (ports 5273 et 3101, base temporaire) ; ils génèrent les captures dans `docs/captures/` et vérifient, pour chaque page de chaque rôle (1440×900 et 390×844), que « Changer de rôle » et « Se déconnecter » restent visibles (`e2e/03-layout.spec.ts`). Première fois : `npx playwright install chromium`.
 
 ## Comment c’est fait
 - **Front** : Vite + React + TypeScript + Tailwind, sur le port 5173.
