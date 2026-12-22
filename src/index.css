@@ -1,35 +1,48 @@
 @import 'tailwindcss';
 
 /* ------------------------------------------------------------------
-   Design tokens : TOUT se change ici (couleurs, polices, rayons, espacements).
+   Design tokens : TOUT se change ici (couleurs, polices, tailles, rayons, espacements).
+   Contrastes vérifiés par src/ui/contrast.test.ts (WCAG AA, deux modes de couleur).
    ------------------------------------------------------------------ */
 :root {
   /* Surfaces et texte */
-  --c-page: #faf8f4; /* fond ivoire */
+  --c-page: #f1ece4; /* ivoire soutenu : les cartes blanches se détachent */
   --c-surface: #ffffff;
-  --c-ink: #332821; /* texte principal brun foncé (contraste 13,5:1 sur ivoire) */
-  --c-muted: #6b6058; /* texte secondaire (5,8:1 sur ivoire) */
-  --c-line: #e7e2da; /* bordures fines */
+  --c-tint: #e6dccf; /* en-têtes de tableau, bandeaux */
+  --c-stripe: #f8f5f0; /* une ligne sur deux */
+  --c-ink: #2b211b;
+  --c-muted: #4a413a; /* texte secondaire : jamais pour une information utile à la décision */
+  --c-line: #bfae9d; /* contour des cartes et des tableaux */
+  --c-control: #857161; /* contour des champs et des boutons (plus de 3:1) */
 
-  /* Accent unique : taupe du logo. Dérivés calculés à partir de #7F6351 (contrastes WCAG AA vérifiés) :
-     texte blanc sur accent 5,5:1 ; accent sur ivoire 5,2:1 ; accent sur fond actif 4,8:1. */
+  /* Accent unique : taupe du logo */
   --c-accent: #7f6351;
-  --c-accent-hover: #664f41; /* accent assombri de 20 % */
+  --c-accent-hover: #5f493b;
+  --c-accent-ink: #5c4535; /* accent pour du texte (liens, entrée active) */
   --c-accent-contrast: #ffffff;
-  --c-accent-soft: #f2efee; /* accent éclairci à 90 % : fonds actifs et survols */
+  --c-accent-soft: #eee5db; /* survols et fonds actifs */
 
-  /* Filets décoratifs : taupe clair dérivé de l'accent (jamais pour du texte) */
-  --c-rule: #c5b9b1;
+  /* Statuts : fond, texte sur ce fond (-on), texte sur blanc (nom seul), liseré (-line) */
+  --c-ok: #1f5a30;
+  --c-ok-bg: #d9ebd7;
+  --c-ok-on: #174724;
+  --c-ok-line: #2f7a43;
+  --c-warn: #7a4700;
+  --c-warn-bg: #fce2ae;
+  --c-warn-on: #5a3400;
+  --c-warn-line: #b86e00;
+  --c-danger: #a1201a;
+  --c-danger-bg: #f9d6d2;
+  --c-danger-on: #7d140f;
+  --c-danger-line: #b3261e;
+  --c-info: #3d3731;
+  --c-info-bg: #e4dcd1;
+  --c-info-on: #3d3731;
+  --c-info-line: #857161;
 
-  /* Statuts (toujours accompagnés d'un libellé) */
-  --c-ok: #2f5d3a;
-  --c-ok-bg: #e6efe4;
-  --c-warn: #7a4e0c;
-  --c-warn-bg: #f5e9d0;
-  --c-danger: #8f2f29;
-  --c-danger-bg: #f5e1de;
-  --c-info: #4a4a46;
-  --c-info-bg: #eeebe5;
+  /* Graphiques */
+  --c-chart: #7f6351;
+  --c-chart-now: #b86e00;
 
   /* Polices */
   --f-display: 'Cormorant Garamond', Georgia, serif;
@@ -37,69 +50,183 @@
 
   /* Rayons, ombres, espacements */
   --r-ui: 8px;
-  --shadow-soft: 0 1px 2px rgb(43 42 40 / 0.05), 0 2px 8px rgb(43 42 40 / 0.04);
-  --tap: 44px; /* zone cliquable minimale */
-  --tap-primary-mobile: 56px;
-  --sidebar-w: 16rem;
+  --shadow-soft: 0 1px 2px rgb(43 33 27 / 0.1), 0 2px 6px rgb(43 33 27 / 0.08);
+  --sidebar-w: 16.5rem;
+  --nav-h: 2.75rem; /* hauteur d'une entrée de menu */
+  --nav-gap: 0.75rem;
+}
+
+/* Couleurs adaptées aux daltoniens (Paramètres) : base Okabe-Ito. On n'oppose plus le vert au rouge :
+   OK en bleu, attention en jaune à texte foncé, problème en vermillon foncé plein à texte blanc. */
+:root[data-colors='daltonien'] {
+  --c-ok: #004b7a;
+  --c-ok-bg: #cfe6f5;
+  --c-ok-on: #003a5f;
+  --c-ok-line: #0072b2;
+  --c-warn: #5f5200;
+  --c-warn-bg: #f0e442;
+  --c-warn-on: #2b2500;
+  --c-warn-line: #857500;
+  --c-danger: #9c3a00;
+  --c-danger-bg: #a33d00;
+  --c-danger-on: #ffffff;
+  --c-danger-line: #a33d00;
+  --c-chart: #0072b2;
+  --c-chart-now: #a33d00;
+}
+
+/* L'écran d'un portable ou d'un projecteur est peu haut : le menu se resserre pour rester entièrement visible. */
+@media (max-height: 880px) {
+  :root {
+    --nav-h: 2.25rem;
+    --nav-gap: 0.375rem;
+  }
+}
+@media (max-height: 780px) {
+  :root {
+    --nav-h: 2rem;
+    --nav-gap: 0.125rem;
+  }
 }
 
 @theme inline {
   --color-page: var(--c-page);
   --color-surface: var(--c-surface);
+  --color-tint: var(--c-tint);
+  --color-stripe: var(--c-stripe);
   --color-ink: var(--c-ink);
   --color-muted: var(--c-muted);
   --color-line: var(--c-line);
+  --color-control: var(--c-control);
   --color-accent: var(--c-accent);
   --color-accent-hover: var(--c-accent-hover);
+  --color-accent-ink: var(--c-accent-ink);
   --color-accent-contrast: var(--c-accent-contrast);
   --color-accent-soft: var(--c-accent-soft);
-  --color-rule: var(--c-rule);
   --color-ok: var(--c-ok);
   --color-ok-bg: var(--c-ok-bg);
+  --color-ok-on: var(--c-ok-on);
+  --color-ok-line: var(--c-ok-line);
   --color-warn: var(--c-warn);
   --color-warn-bg: var(--c-warn-bg);
+  --color-warn-on: var(--c-warn-on);
+  --color-warn-line: var(--c-warn-line);
   --color-danger: var(--c-danger);
   --color-danger-bg: var(--c-danger-bg);
+  --color-danger-on: var(--c-danger-on);
+  --color-danger-line: var(--c-danger-line);
   --color-info: var(--c-info);
   --color-info-bg: var(--c-info-bg);
+  --color-info-on: var(--c-info-on);
+  --color-info-line: var(--c-info-line);
   --font-display: var(--f-display);
   --font-sans: var(--f-body);
   --radius-ui: var(--r-ui);
   --shadow-soft: var(--shadow-soft);
+  /* Échelle de texte : rien sous 15 px */
+  --text-xs: 0.9375rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.25rem;
 }
 
+/* Tout est en rem : « Taille du texte : grande » (Paramètres) agrandit l'interface entière. */
 html {
+  font-size: 16px;
   font-family: var(--f-body);
   background: var(--c-page);
   color: var(--c-ink);
 }
+html[data-text='grande'] {
+  font-size: 19px;
+}
 
-/* Corps de texte : 17 px sur mobile, 16 px à partir des écrans moyens */
+/* Corps de texte : 18 px sur mobile, 17 px sur ordinateur */
 body {
-  font-size: 17px;
-  line-height: 1.55;
+  font-size: 1.125rem;
+  line-height: 1.5;
   font-weight: 400;
-  -webkit-font-smoothing: antialiased;
 }
 @media (min-width: 768px) {
   body {
-    font-size: 16px;
+    font-size: 1.0625rem;
   }
 }
 
-h1,
+/* Cormorant Garamond : titres de page uniquement (32 px et plus). Sections et cartes : Jost 600, 20 px. */
+h1 {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 2.125rem;
+  line-height: 1.1;
+}
+@media (min-width: 768px) {
+  h1 {
+    font-size: 2.5rem;
+  }
+}
 h2,
 h3 {
-  font-family: var(--f-display);
+  font-family: var(--f-body);
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: 0.005em;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+h3 {
+  font-size: 1.125rem;
 }
 
 /* Focus clavier toujours visible */
 :focus-visible {
-  outline: 2px solid var(--c-accent);
+  outline: 3px solid var(--c-accent-ink);
   outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgb(43 33 27 / 0.55);
+}
+
+/* Tableaux : sur téléphone, chaque ligne devient une petite fiche (libellé à gauche, valeur à droite). */
+@media (max-width: 767px) {
+  .table-fiches,
+  .table-fiches tbody,
+  .table-fiches tr,
+  .table-fiches td {
+    display: block;
+    width: 100%;
+  }
+  .table-fiches thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table-fiches tr {
+    padding: 0.75rem 1rem;
+  }
+  .table-fiches td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    height: auto;
+    text-align: right;
+  }
+  .table-fiches td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--c-muted);
+    text-align: left;
+  }
+  .table-fiches td:first-child {
+    font-size: 1.1875rem;
+    text-align: left;
+  }
+  .table-fiches td:first-child::before {
+    content: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
