@@ -2,7 +2,7 @@
 
 Prototype d’application web pour Traiteur Géraldine, entreprise familiale belge de traiteur et d’organisation d’événements (buffets, mariages, événements d’entreprise, livraison ; 2 à 1000 couverts, jusqu’à 7 événements par week-end). Projet de Master Business Analyst : le code doit rester **lisible et explicable**, et chaque règle métier **traçable vers une user story**.
 
-Sources : `docs/User stories (1).docx` (backlog), `docs/ROADMAP.md` (phases), `docs/data-model.md` (modèle de données), `docs/hypotheses.md` (règles choisies, dont les retours du 6 novembre et du 4 décembre).
+Sources : `docs/User stories (1).docx` (backlog), `docs/ROADMAP.md` (phases), `docs/data-model.md` (modèle de données), `docs/hypotheses.md` (règles choisies, dont les retours du 6 novembre ; ceux datés du 4 décembre sont abandonnés).
 
 ## Règles de travail
 - **Déploiement : Render, à partir de GitHub.** Un seul service Express sert l’API et le front ; tout envoi sur `main` met le site en ligne. Travailler sur une branche (V2 : `v2`) et **ne rien pousser sur `main` sans l’accord de l’utilisateur**. Ne pas toucher à `netlify.toml`.
@@ -25,22 +25,24 @@ Adresses : front http://localhost:5173, API http://127.0.0.1:3001 (le front rela
 
 ## Sécurité (non négociable)
 - **Chaque route de l’API vérifie la session et le rôle côté serveur** (`requireRole`). Masquer dans l’interface ne suffit jamais.
-- Les prix, montants et marges ne sont **jamais renvoyés** aux rôles non autorisés, même en appelant l’API directement : tables séparées (`product_prices`, `quote_line_prices`) et lecture conditionnée au rôle. Tout nouvel endpoint qui touche à l’argent doit avoir un test dans `server/api.test.ts` prouvant qu’un rôle terrain n’en reçoit rien. Le coût de revient et la marge (`product_costs`, `src/domain/margin.ts`), le chiffre d’affaires et les réglages sont réservés à `admin_ceo` ; le responsable événementiel suit les événements **sans aucun montant** (`change_requests.public_summary`).
+- Les prix, montants et marges ne sont **jamais renvoyés** aux rôles non autorisés, même en appelant l’API directement : tables séparées (`product_prices`, `quote_line_prices`) et lecture conditionnée au rôle. Tout nouvel endpoint qui touche à l’argent doit avoir un test dans `server/api.test.ts` prouvant qu’un rôle terrain n’en reçoit rien. Le chiffre d’affaires et les réglages sont réservés à `admin_ceo` ; le responsable événementiel suit les événements **sans aucun montant**.
 - Authentification : mots de passe hachés (bcrypt), session par cookie `httpOnly` + `SameSite=Lax`, contrôle d’origine sur les requêtes qui modifient des données, blocage temporaire après échecs répétés.
+- **Un cuisinier ne se rattache jamais à un événement** (ni besoin, ni affectation, ni fiche, ni notification avec un lieu) : il travaille à la cuisine centrale, par jour (`work_shifts`, `src/domain/kitchen.ts`).
+- Un congé validé bloque une affectation sans forçage possible. Le commercial n’a aucun accès aux rapports (`reportAccess`).
 - La référence EV-AAAA-NNNN et l’historique (`audit_log`) sont gérés par le serveur dans la même transaction que la modification, jamais par le navigateur.
 - Données exclusivement fictives. **Décision de projet : le changement de rôle en un clic et le bloc « Comptes de démonstration » de l’écran de connexion sont des fonctionnalités permanentes**, actives partout et toujours (local comme build de production) : aucune variable d’environnement, aucun « mode démo », aucune condition sur `import.meta.env.DEV`. Le changement de rôle (`POST /api/session/switch`, menu « Changer de rôle » au bas de la barre latérale) ouvre une **vraie** session du compte choisi côté serveur (nouveau cookie) ; il exige une session ouverte et n’accepte que des comptes existants. À remplacer par une vraie gestion des accès si l’application contenait un jour des données réelles.
-- Le serveur n’écoute que sur 127.0.0.1.
+- En local, le serveur n’écoute que sur 127.0.0.1.
 
 ## Rôles
-admin_ceo, commercial, rh_logistique, responsable_cuisine, maitre_hotel, employe_terrain (chauffeur, cuisinier, serveur, flexi_job), facturation, responsable_evenementiel (V2 : lien entre la cuisine et le CEO). Table `users` (rôle inclus). Navigation et routes du front filtrées par rôle (`src/domain/roles.ts`) ; les règles réelles sont dans l’API.
+admin_ceo, commercial, rh_logistique, responsable_cuisine, maitre_hotel, employe_terrain (chauffeur, cuisinier, serveur, flexi_job), facturation, responsable_evenementiel (V2 : contact client pendant l’événement, reçoit les rapports). Table `users` (rôle inclus). Navigation et routes du front filtrées par rôle (`src/domain/roles.ts`) ; les règles réelles sont dans l’API.
 
 ## Design system
 - Tout est en variables CSS dans `src/index.css` (couleurs, polices, rayons, espacements), branchées sur Tailwind : changer la palette = un seul endroit.
-- Fond de page `#F1ECE4`, cartes blanches, texte `#2B211B`, texte secondaire `#4A413A` (jamais pour une information utile à la décision). Bordures visibles : au moins 3:1 et 1,5 à 2 px pour les champs et boutons. **Une seule couleur d’accent** : taupe `#7F6351`. Pas de filet décoratif sous les titres.
+- Charte Traiteur Géraldine : fond crème `#FAF8F4`, cartes blanches, texte `#332821` ou `#4A413A`, brun `#7F6351` (seule couleur d’accent), menu `#262321`. Orange `#F9B000` et vert `#BABA0F` : **décor de marque uniquement**, jamais du texte ni un statut. Bordures à 3:1 au moins pour les champs et boutons. En cas de conflit, la lisibilité passe avant la charte.
 - Statuts : toujours **couleur + icône de forme différente + libellé** (`Badge`, `Alert`, `TONES`). Le mode daltonien (`[data-colors='daltonien']`, base Okabe-Ito) ne change que des variables CSS : ne jamais écrire une couleur de statut en dur.
 - Contrastes WCAG AA vérifiés dans les deux modes par `server/contrast.test.ts` et visibles dans `/styleguide` (hors du menu).
-- Corps 17 px sur ordinateur, 18 px sur mobile, **rien sous 15 px**. Cormorant Garamond pour les titres de page seulement (32 px et plus) ; titres de cartes et de sections en Jost 600, 20 px.
-- Coins 8 px, ombres très légères, pas de dégradés, pas d’émojis, icônes lucide-react avec libellé.
+- Corps 17 px sur ordinateur, 18 px sur mobile, **rien sous 15 px**. Titres de page et de carte : `--f-display` (Cormorant Garamond 700 en attendant un kit Adobe Fonts pour Corsario : une seule variable à changer). Tout le reste : DM Sans. Les polices sont hébergées avec l’application (`@fontsource`).
+- Boutons en pilule, cartes 24 px, champs 12 px. La pastille brune à flèche (`GoChip`) est réservée à la navigation. Pas de dégradés, pas d’émojis, icônes lucide-react avec libellé.
 
 ## Utilisabilité
 **Chaque écran répond à une question en un coup d’œil ; le détail vient à la demande** (onglets, `Disclosure`, `usePaged` : 15 éléments, 6 pour les dossiers). Un écran principal ne dépasse pas deux hauteurs d’écran à l’ouverture sur ordinateur (vérifié par `e2e/01-captures.spec.ts`).

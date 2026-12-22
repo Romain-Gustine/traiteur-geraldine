@@ -123,14 +123,17 @@ erDiagram
 | `users.role` | nouveau rôle `responsable_evenementiel` | — |
 | `events.status` | nouveau statut `refuse` (devis refusé par le client) | — |
 | `events.archived_at` | dossier rangé dans les archives | admin_ceo, commercial |
-| `product_costs` | coût de revient fictif par produit | admin_ceo seulement |
-| `quote_tracking` | suivi du devis : envoyé, accepté, refusé, date de relance | admin_ceo, commercial |
-| `event_proposals` | proposition validée ou à revalider, par équipe | équipes concernées, responsable événementiel, admin_ceo |
-| `event_notes` | note libre à marquer « lue » par une personne désignée | rôles internes qui suivent le dossier |
-| `kitchen_done`, `kitchen_alerts` | plats faits, modifications du jour à voir | cuisine, responsable événementiel, admin_ceo |
-| `checklist_marks` | contrôles avant départ | équipes affectées et responsables |
-| `change_requests.public_summary` | description d’une demande sans aucun prix | responsable événementiel |
-| `change_requests.needs_ceo` | demande réservée au CEO malgré une délégation | — |
-| `settings` | délais, seuils et règles de calcul modifiés par le CEO | admin_ceo |
+| `events.departed_at`, `departed_by`, `departure_note` | départ de la cuisine, et liste incomplète éventuelle | rôles qui suivent l’événement |
+| `work_shifts` | journée de travail sans événement : cuisine, dépôt ou bureau | RH, admin_ceo ; chacun la sienne |
+| `price_overrides.kind`, `request_reason` | raison et motif d’une demande de dérogation | admin_ceo, commercial |
+| `quote_tracking`, `follow_ups` | suivi du devis et relances | admin_ceo, commercial |
+| `event_incidents`, `report_photos` | incidents et photos ; les fichiers sont à côté de la base (ou dans `UPLOAD_DIR`) | voir « Rapports » ci-dessous |
+| `checklist_marks` | contrôles cuisine et matériel au départ | équipes concernées et responsables |
+| `invoices.sent_at` | facture transmise au client | facturation, admin_ceo |
+| `settings` | trois délais réglés par le CEO | admin_ceo |
 
-`responsable_evenementiel` ne reçoit aucun prix, montant ni marge, même en appelant l’API directement (testé dans `server/v2.test.ts` et `server/api.test.ts`).
+**Règles d’accès qui remplacent le tableau précédent** (testées dans `server/v2.test.ts` et `server/api.test.ts`) :
+- Rapports : admin_ceo et responsable_evenementiel (tout), maitre_hotel (ses événements), rh_logistique (incidents qui la concernent), facturation (« rapport reçu »). **Le commercial et les autres rôles : rien.**
+- Aucune route ne rattache un cuisinier à un événement : `assignments` le refuse, et `/api/kitchen` ne renvoie ni événement, ni lieu, ni prix.
+- `responsable_evenementiel` ne reçoit aucun prix ni montant.
+- Une absence validée bloque l’affectation sans forçage possible.

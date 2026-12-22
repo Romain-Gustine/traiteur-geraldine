@@ -132,12 +132,12 @@ Règle : **une user story par session** (exception demandée : les phases 3 à 1
   - Recalculer après modification (US6) et afficher la différence.
 - **Prototype** : limité à 15-20 produits fictifs.
 
-## V2 — Lisibilité et retours client
+## V2 — Retours de la réunion du 6 novembre (terminée, en mode démo)
 
-1. Design system : contraste des surfaces, bordures visibles, tailles de texte, statuts, tableaux, menu en sections.
-2. Tous les écrans simplifiés : onglets, recherche, filtres, « Voir plus ».
-3. Paramètres : couleurs pour daltoniens, taille du texte.
-4. Ajouts métier : production du jour, tournée du chauffeur, chiffre d’affaires, responsable événementiel, modifications et notes, propositions, suivi du devis, ligne offerte, vente à perte, contrôles avant départ, archives, réglages du CEO.
-5. Tutoriel adapté au rôle.
+1. Cuisiniers à la cuisine centrale, jamais sur un événement ; rôle « responsable événementiel ».
+2. Retours du CEO : congés bloquants, heures de l’équipe, règle des 24 h, dérogations, factures automatiques, rapports avec photos et incidents, tournée du chauffeur, relances, origine des clients, archives, contrôles au départ, matériel.
+3. Charte graphique Traiteur Géraldine.
+4. Écrans allégés : une question par écran, le détail à la demande.
+5. Couleurs pour daltoniens, taille du texte, tutoriel selon le rôle.
 
-Règles retenues : `docs/hypotheses.md`, partie V2. **Changement de schéma** : une base locale créée avant la V2 doit être recréée (`npm run reset`, après avoir arrêté `npm run dev`). En ligne, la base est recréée à chaque démarrage.
+Règles retenues et questions ouvertes : `docs/hypotheses.md`, partie V2. **Changement de schéma** : une base locale plus ancienne doit être recréée (`npm run reset`, après avoir arrêté `npm run dev`). En ligne, la base est recréée à chaque démarrage.

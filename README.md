@@ -1,6 +1,6 @@
 # Traiteur Géraldine — prototype
 
-Application web couvrant le flux complet de Traiteur Géraldine, de la demande client à la facturation : dossiers et devis, contrôles de prix et de faisabilité, affectations, plannings, fiche événement, modification de dernière minute, tableau de bord, facturation, absences, rapports, achats. **Tout tourne en local** : pas de compte à créer, pas de clé, pas de service externe. Toutes les données sont fictives.
+Application web couvrant le flux complet de Traiteur Géraldine, de la demande client à la facturation : dossiers et devis, contrôles de prix et de faisabilité, affectations, plannings, fiche événement, modification de dernière minute, tableau de bord, facturation, absences, rapports, cuisine centrale, départs, matériel, achats. En local, il n’y a pas de compte à créer, pas de clé, pas de service externe ; la mise en ligne est décrite dans `docs/deploiement.md`. Toutes les données sont fictives.
 
 ## Prérequis
 **Node.js 20 ou plus récent** (https://nodejs.org). Vérifiez avec `node -v`.
@@ -33,11 +33,12 @@ Mot de passe de tous les comptes : `Demo-2026!`
 | RH et logistique | rh@demo.example.com | Affectations |
 | Responsable cuisine | cuisine@demo.example.com | Production et achats |
 | Maître d’hôtel | maitrehotel@demo.example.com | Mes événements |
-| Employé terrain — chauffeur | chauffeur@demo.example.com | Mon planning |
-| Employé terrain — cuisinier | cuisinier@demo.example.com | Mon planning |
+| Responsable événementiel | evenementiel@demo.example.com | Suivi des événements |
+| Employé terrain — chauffeur | chauffeur@demo.example.com | Ma tournée du jour |
+| Employé terrain — cuisinier | cuisinier@demo.example.com | Plats à préparer |
 | Employé terrain — serveur | serveur@demo.example.com | Mon planning |
 | Employé terrain — flexi-job | flexi@demo.example.com | Mon planning |
-| Facturation | facturation@demo.example.com | À facturer |
+| Facturation | facturation@demo.example.com | Facturation |
 
 Le seed ajoute aussi du personnel fictif (`serveur2@…` à `serveur12@…`, `cuisinier2@…`, `chauffeur2@…`, `flexi2@…`, `maitrehotel2@…`, etc., même mot de passe) pour que les contrôles de faisabilité et les affectations aient un vrai vivier.
 
@@ -52,10 +53,14 @@ Le seed ajoute aussi du personnel fictif (`serveur2@…` à `serveur12@…`, `cu
 | US1 | Fiche événement simplifiée, démarrer / clôturer | tous (terrain : ses événements) |
 | US6 | Modifier la commande, demandes de modification | commercial, admin |
 | US10 | Tableau de bord | admin |
-| US8 | À facturer, facture, export CSV | facturation, admin |
+| US8 | Facturation : facture créée à la clôture, export CSV | facturation, admin |
 | US3 | Mes absences, absences à valider | tous / RH |
-| US2 | Rapport d’événement, liste des rapports | maître d’hôtel, bureau |
+| US2 | Rapport, incidents et photos | maître d’hôtel, responsable événementiel, CEO |
 | US9 | Production et achats, bons de commande | cuisine, admin |
+| V2 | Plats à préparer | cuisiniers, responsables |
+| V2 | Départs du jour (listes cuisine et matériel), matériel à préparer | cuisine, logistique, responsables |
+| V2 | Suivi des événements | responsable événementiel |
+| V2 | Réglages | admin |
 
 Une **cloche** (en-tête) affiche les notifications dans l’application (pas d’e-mail).
 
@@ -66,7 +71,7 @@ La page de connexion affiche toujours un bloc « Comptes de démonstration » (c
 ## Autres commandes
 - `npm test` : tests des règles métier et des droits d’accès de l’API (Vitest).
 - `npm run build` : compile le front pour vérification.
-- `npm run test:e2e` : tests de bout en bout (Playwright) sur une **instance séparée** (ports 5273 et 3101, base temporaire) ; ils génèrent les captures dans `docs/captures/` et vérifient, pour chaque page de chaque rôle (1440×900 et 390×844), que « Changer de rôle » et « Se déconnecter » restent visibles (`e2e/03-layout.spec.ts`). Première fois : `npx playwright install chromium`.
+- `npm run test:e2e` : tests de bout en bout (Playwright) sur une **instance séparée** (version compilée, ports 5273 et 3101, base temporaire) ; ils génèrent les captures dans `docs/captures/` et vérifient, pour chaque page de chaque rôle (1440×900 et 390×844), que « Changer de rôle » et « Se déconnecter » restent visibles (`e2e/03-layout.spec.ts`). `E2E_COLORS=daltonien` refait les captures avec les couleurs adaptées. Première fois : `npx playwright install chromium`.
 
 ## Comment c’est fait
 - **Front** : Vite + React + TypeScript + Tailwind, sur le port 5173.
@@ -77,4 +82,5 @@ La page de connexion affiche toujours un bloc « Comptes de démonstration » (c
 - `docs/data-model.md` : modèle de données et hypothèses
 - `docs/ROADMAP.md` : phases et état
 - `docs/hypotheses.md` : hypothèses prises et questions à poser au client
-- `CLAUDE.md` : conventions du projet (dont la règle « local uniquement, pas de déploiement »)
+- `CLAUDE.md` : conventions du projet
+- `docs/deploiement.md` : mise en ligne sur Render

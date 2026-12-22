@@ -98,66 +98,72 @@ Quand une règle n'était pas tranchée par le backlog, nous avons pris l'hypoth
 | La dernière liste générée est mémorisée par période ; le calcul est refait à chaque affichage et les **écarts** (« +12 portions de … », « +2,4 kg de … à acheter ») sont montrés après une modification de commande (US6). | — |
 | Les ingrédients (stock des fiches recettes) sont distincts des « articles critiques » de la faisabilité (US4A), qui sont une liste courte à surveiller. | Faut-il fusionner les deux stocks ? |
 
-# V2 — Règles choisies après les retours du 6 novembre et du 4 décembre
+# V2 — Règles choisies après la réunion du 6 novembre
 
-Quand une règle ci-dessous contredit une hypothèse plus haut, c’est celle-ci qui s’applique. Les valeurs marquées « réglage » se modifient dans l’écran « Réglages » (CEO seulement).
+Quand une règle ci-dessous contredit une hypothèse plus haut, c’est celle-ci qui s’applique. Les valeurs marquées « réglage » se modifient dans l’écran « Réglages » (CEO seulement). Les retours datés du 4 décembre venaient d’un mauvais compte rendu : seuils sur les chaises, ligne « Offert », coût de revient, vente à perte et validation des propositions ont été retirés.
 
-## Modifier une commande (6.4, remplace une partie de US6)
+## Cuisine centrale (6.1)
 | Règle choisie | Question à poser au client |
 |---|---|
-| **Jamais de refus automatique.** Hors délai, la modification part en demande d’accord et l’écran l’annonce avant l’envoi. Délai par défaut : J-7 (réglage). Seule exception : un événement passé ne se modifie plus. | — |
-| **Petite modification** : jusqu’à 5 personnes d’écart et 15 pièces par article (réglages), sans toucher à l’horaire, au lieu ni au menu. Elle s’applique tout de suite, même la veille. | Ces deux seuils conviennent-ils ? |
-| Au-dessus d’un seuil, le CEO est alerté même si la modification s’applique (assez tôt avant l’événement). | — |
-| Le CEO peut **déléguer** l’accord au responsable événementiel ou au commercial (réglage). Une demande qui passe sous le prix minimum ou crée une vente à perte reste réservée au CEO, même en cas de délégation. | — |
-| Quand le nombre de personnes change, les plats et le matériel qui suivaient ce nombre le suivent encore ; une quantité décidée à la main ne bouge pas. | — |
-| **Qui est prévenu** : les RH seulement si le nombre de personnes nécessaires change, la logistique si le matériel, les véhicules, le lieu ou l’horaire changent, la cuisine si les plats, les couverts ou l’horaire changent. Un contact corrigé n’est signalé qu’à l’équipe de terrain et ne relance aucune validation. | — |
-| Seules les validations des équipes touchées repassent « à revalider ». | — |
-| Une **note libre** est adressée à une personne désignée, seule à pouvoir la marquer « lue ». | — |
+| **Un cuisinier ne va jamais sur le lieu d’un événement.** Il n’entre ni dans les besoins d’un événement, ni dans sa faisabilité, ni dans les affectations. | — |
+| Il voit les plats regroupés, avec la quantité totale et l’heure à laquelle ils doivent être prêts : l’heure de départ, soit 90 minutes avant l’événement (réglage). Tout est produit le jour même. | Certains plats sont-ils produits la veille ? |
+| La capacité se compte par jour de production : **1 cuisinier pour 60 convives**. Un manque avertit sans bloquer la commande. | Combien de convives un cuisinier peut-il servir par jour ? |
+| Les boissons ne se cuisinent pas : absentes des plats à préparer, présentes sur la liste du départ. | — |
 
-## Propositions du système (6.5)
+## Équipe et heures (6.2)
 | Règle choisie | Question à poser au client |
 |---|---|
-| Aucune IA. 1 serveur pour 25 personnes, 1 cuisinier pour 40, 1 chauffeur et 1 véhicule pour 150 (réglages). Le matériel proposé dépend du type de prestation. | Quels ratios utilise réellement l’entreprise ? |
-| Cuisine prête 90 minutes avant le début (réglage). | — |
-| La commande fixe les **besoins**, pas les noms. L’absence de noms devient une alerte orange à 3 jours et rouge à 1 jour ; avant, c’est une simple information. | Combien de jours avant les noms sont-ils fixés ? |
-| RH, logistique et cuisine valident chacune leur proposition, modifiable avant et après. | — |
+| Un congé validé bloque l’affectation pour tout le monde, CEO compris, dans l’écran comme sur le serveur. Les autres conflits (personne déjà prise, flexi-job sans disponibilité) restent forçables par le CEO, avec un motif. | — |
+| Les RH encodent les heures de début et de fin. Tant qu’elles ne l’ont pas fait, l’application propose les horaires de l’événement (pour un chauffeur : du départ au début de l’événement). | — |
+| Une journée sans événement a un lieu : cuisine centrale, dépôt ou bureau. Une seule journée par personne et par date. | Faut-il gérer deux services le même jour ? |
+| Un flexi-job est affectable comme serveur ou chauffeur, et comme maître d’hôtel si les RH l’ont noté comme habitué. Comme cuisinier, il est planifié un jour en cuisine. | — |
 
-## Cuisine (5 et 6.2)
+## Commandes et prix (6.3)
 | Règle choisie | Question à poser au client |
 |---|---|
-| « Production du jour » : plats du jour regroupés par produit, toutes commandes confondues, sans prix. Les boissons, le service et la livraison n’y figurent pas. | — |
-| L’écran interroge le serveur toutes les quelques secondes ; aucune action n’est nécessaire. | — |
-| « C’est fait » mémorise la quantité. Si la commande augmente ensuite, le plat revient avec la différence à produire. | — |
-| Une modification **du jour** reste affichée en haut jusqu’à « J’ai vu ». | — |
-| L’impression tient sur une page A4. | — |
-| Le brief `docs/brief-tablette-cuisine.md` n’existe pas dans le dépôt : la section 6.2 de la mission a servi de référence. | — |
+| Modification libre jusqu’à **24 h** avant le début (réglage, remplace J-7). Ensuite, l’écran avertit et la demande part au CEO. Rien n’est refusé automatiquement. | — |
+| Un prix sous le minimum demande toujours l’accord du CEO, quel que soit le délai. | — |
+| Raisons proposées pour une dérogation : cadeau, client particulier, autre. Le motif est obligatoire. | — |
+| Un changement de prix au catalogue ne touche que les futurs devis. | — |
+| La facture est créée à la clôture, avec les quantités et les prix finaux. La facturation la vérifie, l’exporte, puis la marque « transmise ». Tant qu’elle ne l’est pas, le dossier compte dans « Dossiers à facturer ». | Faut-il l’envoyer au client depuis l’application ? |
 
-## Responsable événementiel (6.3)
+## Tableau de bord (6.4)
 | Règle choisie | Question à poser au client |
 |---|---|
-| Voit les événements des 14 prochains jours, les modifications et l’avancement de la cuisine ; valide les propositions. **Aucun montant**, ni dossier commercial, ni facture. | — |
-| Lit les demandes de modification, mais ne décide que si le CEO lui délègue ce droit. | Doit-il l’avoir par défaut ? |
+| Le chiffre d’affaires additionne les commandes confirmées, hors TVA, à la date de l’événement. | Date de l’événement ou de la facture ? |
 
-## Devis, prix et marge (6.6)
+## Rapports et incidents (6.5)
 | Règle choisie | Question à poser au client |
 |---|---|
-| Une ligne **offerte** est une ligne à 0 €, soumise à la même dérogation du CEO qu’un prix sous le minimum. | — |
-| Chaque produit a un **coût de revient fictif**, visible du CEO seulement. La vente à perte est interdite sur **l’ensemble** du devis, même avec une dérogation, même pour le CEO. Le commercial lit que le total est trop bas, sans le montant du coût. | Le coût doit-il inclure le personnel et le transport ? |
-| Suivi : Envoyé, Accepté, Refusé. « À relancer » se calcule : devis envoyé, sans réponse, date de relance atteinte (7 jours par défaut, réglage). | — |
-| Un refus demande un motif et clôt le dossier (statut « Refusé »). | — |
-| Le chiffre d’affaires par jour additionne les commandes hors TVA à la date de l’événement, sur 28 jours (CEO seulement). | Date de l’événement ou de la facture ? |
+| Lecture : CEO et responsable événementiel (tout), maître d’hôtel (ses événements), RH et logistique (incidents de livraison, de matériel et de personnel), facturation (« rapport reçu »). Le commercial n’a **aucun accès**. | — |
+| Photos : 6 au maximum par événement, 5 Mo chacune, JPEG, PNG ou WebP. Le serveur contrôle le contenu du fichier. En ligne, le disque gratuit les efface à chaque redémarrage. | — |
+| Le responsable événementiel ne voit aucun montant. | — |
 
-## Contrôles avant départ, tournée et archives (5 et 6.7)
+## Terrain (6.6)
 | Règle choisie | Question à poser au client |
 |---|---|
-| Deux listes : matériel (logistique, chauffeur) et commande (cuisine). Le maître d’hôtel affecté, le responsable événementiel et le CEO peuvent cocher les deux. Une case vaut pour une quantité : si elle change, la ligne est à revérifier. Une liste incomplète avertit **sans bloquer**. | — |
-| « Ma tournée du jour » suit l’ordre horaire et ne montre que les livraisons du chauffeur connecté. | — |
-| Seul un dossier clôturé ou refusé s’archive, à la main. Il reste retrouvable dans l’onglet « Archives » et peut en sortir. | Faut-il archiver automatiquement après un délai ? |
+| « Ma tournée du jour » suit l’ordre des départs. Le chauffeur ne voit pas les couverts : seulement quoi, où, qui réceptionne et l’itinéraire. | — |
 
-## Confort de lecture
+## Vente (6.7)
 | Règle choisie | Question à poser au client |
 |---|---|
-| Couleurs pour daltoniens, taille du texte et tutoriel vu sont mémorisés dans le navigateur, pas dans le compte. Sur un poste partagé, le réglage vaut donc pour tous. | — |
-| Le tutoriel n’est proposé qu’une fois par navigateur ; « ? » et « Paramètres » le relancent. | — |
+| Relance proposée 7 jours après l’envoi du devis ou la dernière relance (réglage). | — |
+| Origine du client : Facebook, Instagram, site web, recommandation, client fidèle, salon, autre. Elle est notée sur le client, pas sur le dossier. | Faut-il la demander à chaque dossier ? |
+| Seul un dossier clôturé ou refusé s’archive, à la main. La recherche le retrouve, avec les mêmes filtres. | Faut-il archiver automatiquement après un délai ? |
 
-Hors périmètre : canaux d’acquisition, heures de travail, multi-rôles des flexi-jobs, gestion de stock du matériel, photos dans les rapports.
+## Départs et matériel (6.8)
+| Règle choisie | Question à poser au client |
+|---|---|
+| Cuisine : cochée par le responsable cuisine, le responsable événementiel ou le CEO. Matériel : par la logistique ou le CEO. Une case vaut pour une quantité : si elle change, la ligne est à revérifier. | — |
+| Partir avec une liste incomplète reste possible après un avertissement. Le CEO, le responsable événementiel et le maître d’hôtel sont prévenus. | Faut-il l’interdire ? |
+| Le matériel est proposé selon le type de prestation (1 chaise par personne, 1 table pour 8, 1 chafing dish pour 10) et reste modifiable. Il est compté par jour. | Quels ratios utilisez-vous ? Le matériel revient-il le jour même ? |
+
+## Non décidé (6.9)
+Le lien entre la fiche recette, le coût et le prix minimum reste à valider avec le client : rien n’a été ajouté.
+
+## Charte et confort de lecture
+| Règle choisie | Question à poser au client |
+|---|---|
+| Titres en Cormorant Garamond 700 : Corsario est payante. Avec un kit Adobe Fonts, il suffit de le charger et de changer `--f-display` dans `src/index.css`. | Avez-vous un kit Adobe Fonts ? |
+| Aucune photo sur la page de connexion tant qu’aucune image n’est placée dans `public/`. | Quelles photos pouvons-nous utiliser ? |
+| Couleurs pour daltoniens, taille du texte et tutoriel vu sont mémorisés dans le navigateur, pas dans le compte. | — |
