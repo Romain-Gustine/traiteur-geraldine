@@ -17,6 +17,7 @@ Règle : **une user story par session** (exception demandée : les phases 3 à 1
 | 10 | US3 Encoder une absence | Fait |
 | 11 | US2 Rédiger un rapport d’événement | Fait |
 | 12 | US9 Calculer les achats et les préparations | Fait |
+| V2 | Lisibilité, simplification des écrans, paramètres, tutoriel, retours du 6 novembre et du 4 décembre | Fait sur la branche `v2`, à valider |
 
 > Dépendances du backlog : US4A et US7 s’appuient sur US3 (absences). La table `absences` est créée dès la Phase 3 (US4A) avec des absences validées fictives dans le seed : les contrôles de disponibilité (Phases 3 et 4) fonctionnent donc dès maintenant. La Phase 10 (US3) n’ajoute que l’écran de saisie de l’employé et la validation par les RH.
 
@@ -130,3 +131,13 @@ Règle : **une user story par session** (exception demandée : les phases 3 à 1
   - Transformer la liste en bon de commande fournisseur sans ressaisie.
   - Recalculer après modification (US6) et afficher la différence.
 - **Prototype** : limité à 15-20 produits fictifs.
+
+## V2 — Lisibilité et retours client
+
+1. Design system : contraste des surfaces, bordures visibles, tailles de texte, statuts, tableaux, menu en sections.
+2. Tous les écrans simplifiés : onglets, recherche, filtres, « Voir plus ».
+3. Paramètres : couleurs pour daltoniens, taille du texte.
+4. Ajouts métier : production du jour, tournée du chauffeur, chiffre d’affaires, responsable événementiel, modifications et notes, propositions, suivi du devis, ligne offerte, vente à perte, contrôles avant départ, archives, réglages du CEO.
+5. Tutoriel adapté au rôle.
+
+Règles retenues : `docs/hypotheses.md`, partie V2. **Changement de schéma** : une base locale créée avant la V2 doit être recréée (`npm run reset`, après avoir arrêté `npm run dev`). En ligne, la base est recréée à chaque démarrage.

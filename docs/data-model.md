@@ -115,3 +115,22 @@ erDiagram
 | Rapports (`/api/reports`) | maitre_hotel affecté (écriture) ; commercial, RH, admin, facturation (lecture des rapports envoyés) | non |
 | Achats et préparations (`/api/purchasing`) | responsable_cuisine, admin_ceo | non (aucun prix d'achat) |
 | Notifications (`/api/notifications`) | chacun les siennes | jamais |
+
+## Ajouts de la V2
+
+| Table ou champ | Rôle | Qui la lit |
+|---|---|---|
+| `users.role` | nouveau rôle `responsable_evenementiel` | — |
+| `events.status` | nouveau statut `refuse` (devis refusé par le client) | — |
+| `events.archived_at` | dossier rangé dans les archives | admin_ceo, commercial |
+| `product_costs` | coût de revient fictif par produit | admin_ceo seulement |
+| `quote_tracking` | suivi du devis : envoyé, accepté, refusé, date de relance | admin_ceo, commercial |
+| `event_proposals` | proposition validée ou à revalider, par équipe | équipes concernées, responsable événementiel, admin_ceo |
+| `event_notes` | note libre à marquer « lue » par une personne désignée | rôles internes qui suivent le dossier |
+| `kitchen_done`, `kitchen_alerts` | plats faits, modifications du jour à voir | cuisine, responsable événementiel, admin_ceo |
+| `checklist_marks` | contrôles avant départ | équipes affectées et responsables |
+| `change_requests.public_summary` | description d’une demande sans aucun prix | responsable événementiel |
+| `change_requests.needs_ceo` | demande réservée au CEO malgré une délégation | — |
+| `settings` | délais, seuils et règles de calcul modifiés par le CEO | admin_ceo |
+
+`responsable_evenementiel` ne reçoit aucun prix, montant ni marge, même en appelant l’API directement (testé dans `server/v2.test.ts` et `server/api.test.ts`).
