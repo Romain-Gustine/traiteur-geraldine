@@ -15,8 +15,8 @@ export type SettingDef = { key: NumberSettingKey; group: 'modifications' | 'prop
 
 export const NUMBER_SETTINGS: readonly SettingDef[] = [
   { key: 'modification_deadline_days', group: 'modifications', label: 'Délai de modification libre', hint: 'Plus près de l’événement, une modification importante demande un accord.', unit: 'jours avant', min: 0, max: 60, default: 7 },
-  { key: 'small_guests_max', group: 'modifications', label: 'Petite modification : personnes', hint: 'Jusqu’à cet écart, accepté sans intervention, même hors délai.', unit: 'personnes', min: 0, max: 200, default: 5 },
-  { key: 'small_material_max', group: 'modifications', label: 'Petite modification : matériel', hint: 'Jusqu’à ce nombre par article, accepté sans intervention. Au-dessus, le CEO est alerté.', unit: 'pièces', min: 0, max: 500, default: 15 },
+  { key: 'small_guests_max', group: 'modifications', label: 'Petite modification, convives', hint: 'Jusqu’à cet écart, accepté sans intervention, même hors délai.', unit: 'personnes', min: 0, max: 200, default: 5 },
+  { key: 'small_material_max', group: 'modifications', label: 'Petite modification, matériel', hint: 'Jusqu’à ce nombre par article, accepté sans intervention. Au-dessus, le CEO est alerté.', unit: 'pièces', min: 0, max: 500, default: 15 },
   { key: 'guests_per_serveur', group: 'propositions', label: 'Un serveur pour', hint: 'Règle de calcul de la proposition RH.', unit: 'personnes', min: 5, max: 200, default: 25 },
   { key: 'guests_per_cuisinier', group: 'propositions', label: 'Un cuisinier pour', hint: 'Règle de calcul de la proposition RH.', unit: 'personnes', min: 5, max: 200, default: 40 },
   { key: 'guests_per_chauffeur', group: 'propositions', label: 'Un chauffeur et un véhicule pour', hint: 'Règle de calcul de la proposition logistique.', unit: 'personnes', min: 10, max: 500, default: 150 },

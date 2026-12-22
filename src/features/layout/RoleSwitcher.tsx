@@ -46,7 +46,7 @@ export function RoleSwitcher({ onSwitched }: { onSwitched?: () => void }) {
     try {
       const next = await switchTo(a.id)
       // On reste sur la page si le nouveau rôle y a droit ; sinon, accueil de ce rôle.
-      if (!canAccessPath(next.role, location.pathname)) navigate(homePath(next.role), { replace: true })
+      if (!canAccessPath(next.role, location.pathname, next.fieldSubtype)) navigate(homePath(next.role), { replace: true })
       toast.success(`Vous êtes maintenant connecté en tant que ${accountLabel(next.role, next.fieldSubtype, next.firstName)}`)
       setOpen(false)
       onSwitched?.()
@@ -64,7 +64,7 @@ export function RoleSwitcher({ onSwitched }: { onSwitched?: () => void }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-11 w-full items-center gap-3 rounded-ui border border-line px-3 py-2 hover:bg-accent-soft"
+        className="flex w-full items-center gap-3 rounded-ui border-2 border-control px-3 font-semibold hover:bg-accent-soft max-md:min-h-12 md:min-h-10"
       >
         <Users className="h-5 w-5" aria-hidden /> Changer de rôle
         <ChevronUp className={`ml-auto h-5 w-5 transition-transform ${open ? '' : 'rotate-180'}`} aria-hidden />
@@ -73,7 +73,7 @@ export function RoleSwitcher({ onSwitched }: { onSwitched?: () => void }) {
         <ul
           role="menu"
           aria-label="Changer de rôle"
-          className="mt-1 max-h-[50vh] overflow-y-auto rounded-ui border border-line bg-surface p-1 shadow-soft md:absolute md:inset-x-0 md:bottom-full md:z-40 md:mb-1 md:mt-0"
+          className="mt-1 max-h-[45vh] overflow-y-auto rounded-ui border-2 border-control bg-surface p-1 shadow-lg md:max-h-[70vh] md:absolute md:inset-x-0 md:bottom-full md:z-40 md:mb-1 md:mt-0"
         >
           {accounts.map((a) => {
             const current = a.id === profile.id
@@ -85,7 +85,7 @@ export function RoleSwitcher({ onSwitched }: { onSwitched?: () => void }) {
                   aria-checked={current}
                   disabled={busy}
                   onClick={() => void choose(a)}
-                  className={`flex min-h-11 w-full items-center gap-2 rounded-ui px-3 py-2 text-left hover:bg-accent-soft disabled:opacity-60 ${current ? 'font-medium text-accent' : ''}`}
+                  className={`flex min-h-12 w-full items-center gap-2 rounded-ui px-2 py-1 text-left leading-tight md:min-h-10 hover:bg-accent-soft disabled:opacity-60 ${current ? 'font-semibold text-accent-ink' : ''}`}
                 >
                   <Check className={`h-5 w-5 shrink-0 ${current ? '' : 'invisible'}`} aria-hidden />
                   {accountLabel(a.role, a.fieldSubtype, a.firstName)}

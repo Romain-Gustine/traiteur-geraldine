@@ -14,6 +14,6 @@ export function RequireAuth() {
 export function RequireModule({ module }: { module: ModuleId }) {
   const { profile } = useAuth()
   if (!profile) return <Navigate to="/login" replace />
-  if (!canAccessModule(profile.role, module)) return <Navigate to={homePath(profile.role)} replace />
+  if (!canAccessModule(profile.role, module, profile.fieldSubtype)) return <Navigate to={homePath(profile.role)} replace />
   return <Outlet />
 }
