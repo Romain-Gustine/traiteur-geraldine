@@ -59,7 +59,7 @@ export function addDays(iso: string, n: number): string {
 }
 export const isWeekend = (iso: string): boolean => [0, 6].includes(new Date(`${iso}T12:00:00Z`).getUTCDay())
 
-// Premier jour ouvré entre J+4 et J+6 : moins de 7 jours (donc demande de modification), sans le week-end chargé de la démo.
+// Premier jour ouvré entre J+4 et J+6 : à plus de 24 h (modification libre), sans le week-end chargé de la démo.
 export function nearWeekday(): string {
   for (const n of [4, 5, 6]) if (!isWeekend(addDays(today(), n))) return addDays(today(), n)
   return addDays(today(), 4)

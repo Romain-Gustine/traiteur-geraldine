@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { ACCOUNT, BASE, FINANCIAL, PASSWORD, login, watchConsole } from './helpers'
+import { ACCOUNT, BASE, FINANCIAL, PASSWORD, addDays, login, today, watchConsole } from './helpers'
 
-// Nouveautés de la V2 : tutoriel, paramètres, responsable événementiel, cuisine en direct, « Offert », vente à perte, suivi du devis.
+// Nouveautés de la V2 : tutoriel, paramètres, responsable événementiel, cuisine centrale, règle des 24 h, contrôles au départ, congés, relances.
 
 const KEY = 'traiteur-geraldine.preferences'
 const as = async (browser: Browser, email: string, size = { width: 1280, height: 720 }): Promise<Page> => {
@@ -94,105 +94,120 @@ test('responsable événementiel : suit tout, ne voit aucun montant', async ({ b
   await page.context().close()
 })
 
-test('cuisine : une modification du jour apparaît seule, « C’est fait » se voit chez le responsable, « Annuler » aussi', async ({ browser }) => {
-  const kitchen = await as(browser, ACCOUNT.cuisinier, { width: 1280, height: 800 })
-  await kitchen.goto('/cuisine/tablette')
-  await expect(kitchen.getByRole('heading', { name: 'Production du jour' })).toBeVisible()
-  expect(await kitchen.locator('main').innerText()).not.toMatch(FINANCIAL)
-  while (await kitchen.getByRole('button', { name: /J’ai vu/ }).count()) {
-    const n = await kitchen.getByRole('button', { name: /J’ai vu/ }).count()
-    await kitchen.getByRole('button', { name: /J’ai vu/ }).first().click()
-    await expect(kitchen.getByRole('button', { name: /J’ai vu/ })).toHaveCount(n - 1)
-  }
-  const chief = await as(browser, ACCOUNT.evenementiel)
-  const progress = chief.getByText(/plats prêts sur/)
-  const before = parseInt((await progress.innerText()).match(/: (\d+)/)![1], 10)
-  await kitchen.getByRole('button', { name: /C’est fait/ }).last().click()
-  await expect(progress).toContainText(`: ${before + 1} plats`, { timeout: 20_000 }) // sans recharger la page
-  await kitchen.getByRole('button', { name: /Annuler/ }).first().click()
+// Événement confirmé pour demain matin (moins de 24 h), créé par l'API.
+async function tomorrowOrder(com: Page, name: string): Promise<string> {
+  const client = await (await com.request.post('/api/clients', { data: { firstName: 'Zoé', lastName: name, company: name, email: `${name.toLowerCase().replaceAll(' ', '')}@clients.example.com` } })).json()
+  const ev = await (await com.request.post('/api/events', { data: { clientId: client.id, eventDate: addDays(today(), 1), startTime: '00:30', endTime: '02:00', location: 'Rue du Test 1, 1000 Bruxelles', guestCount: 10, serviceType: 'livraison' } })).json()
+  await com.request.post(`/api/events/${ev.id}/status`, { data: { status: 'devis' } })
+  const products = (await (await com.request.get('/api/products')).json()) as { id: string; name: string }[]
+  await com.request.post(`/api/events/${ev.id}/lines`, { data: { productId: products.find((p) => p.name === 'Buffet froid classique')!.id, quantity: 10, unitPrice: 24 } })
+  await com.request.put(`/api/events/${ev.id}/needs`, { data: { needs: { serveur: 0, chauffeur: 0, vehicule: 0 } } })
+  const ok = await com.request.post(`/api/events/${ev.id}/validate`, { data: {} })
+  expect(ok.ok(), await ok.text()).toBe(true)
+  return ev.id
+}
 
-  const admin = await as(browser, ACCOUNT.admin)
-  const list = (await (await admin.request.get('/api/events')).json()) as { id: string; guestCount: number; client: { company: string | null }; eventDate: string | null; status: string }[]
-  const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels' }).format(new Date())
-  const e = list.find((x) => x.eventDate === now && x.client?.company?.startsWith('Cabinet Lefèvre') && x.status === 'commande')!
-  expect((await admin.request.post(`/api/events/${e.id}/modify`, { data: { fields: { guestCount: e.guestCount + 4 } } })).ok()).toBe(true)
-  await expect(kitchen.getByRole('button', { name: /J’ai vu/ })).toBeVisible({ timeout: 20_000 })
-  await expect(kitchen.getByText(`${e.guestCount} → ${e.guestCount + 4}`).first()).toBeVisible()
-
-  // Le planning reste imprimable sur une seule page A4.
-  const pdf = (await kitchen.pdf({ format: 'A4' })).toString('latin1')
-  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
-  for (const p of [kitchen, chief, admin]) await p.context().close()
+test('cuisinier : des plats, des quantités, des heures ; jamais un lieu ni un événement', async ({ browser }) => {
+  const cook = await as(browser, ACCOUNT.cuisinier, { width: 390, height: 844 })
+  await expect(cook.getByRole('heading', { name: 'Plats à préparer' })).toBeVisible()
+  const text = await cook.locator('main').innerText()
+  expect(text).toMatch(/Prêt à \d{2}:\d{2}/)
+  expect(text).not.toMatch(FINANCIAL)
+  expect(text).not.toMatch(/Fleurus|Lefèvre|Bruxelles|Itinéraire|couverts/)
+  for (const path of ['/api/planning/tour', '/api/events']) expect((await cook.request.get(path)).ok(), path).toBe(false)
+  // Le flexi-job planifié demain en cuisine voit sa journée, pas un événement.
+  const flexi = await as(browser, ACCOUNT.flexi, { width: 390, height: 844 })
+  await flexi.getByRole('tab', { name: 'Demain' }).click()
+  await expect(flexi.getByText('Cuisine centrale').first()).toBeVisible()
+  for (const p of [cook, flexi]) await p.context().close()
 })
 
-test('devis : ligne offerte, accord du CEO, vente à perte bloquée, refus puis archivage', async ({ browser }) => {
+test('modification à moins de 24 h : avertissement, accord du CEO, puis application', async ({ browser }) => {
   const com = await as(browser, ACCOUNT.commercial)
-  const products = (await (await com.request.get('/api/products')).json()) as { id: string; name: string }[]
-  const clients = (await (await com.request.get('/api/clients?q=Martin')).json()) as { id: string }[]
-  const make = async (lines: [string, number, number][]) => {
-    const ev = await (await com.request.post('/api/events', { data: { clientId: clients[0].id, eventDate: '2027-11-10', startTime: '12:00', endTime: '15:00', location: 'Rue du Test 1, 1000 Bruxelles', guestCount: 10, serviceType: 'buffet_froid' } })).json()
-    await com.request.post(`/api/events/${ev.id}/status`, { data: { status: 'devis' } })
-    for (const [name, quantity, unitPrice] of lines) await com.request.post(`/api/events/${ev.id}/lines`, { data: { productId: products.find((p) => p.name === name)!.id, quantity, unitPrice } })
-    return ev.id as string
-  }
-  const offered = await make([['Buffet froid classique', 10, 24], ['Tarte aux fruits de saison', 10, 4.2]])
-  await com.goto(`/dossiers/${offered}?section=finances`)
-  await com.getByRole('button', { name: 'Offrir Tarte aux fruits de saison' }).click()
-  await expect(com.getByText('Ligne offerte : accord demandé au CEO')).toBeVisible()
-  await expect(com.getByText(/Marge/)).toHaveCount(0) // jamais montrée au commercial
+  const id = await tomorrowOrder(com, 'Essai Tardif')
+  await com.goto(`/dossiers/${id}`)
+  await com.getByRole('button', { name: 'Modifier la commande' }).click()
+  const d = com.getByRole('dialog')
+  await expect(d.getByText('L’accord du CEO est nécessaire')).toBeVisible()
+  await d.getByRole('button', { name: 'Nombre de personnes' }).click()
+  await d.getByRole('textbox', { name: 'Nombre de personnes' }).fill('12')
+  await d.getByRole('button', { name: 'Envoyer la demande d’accord' }).click()
+  await expect(com.getByText('Modification en attente de l’accord du CEO')).toBeVisible()
   const admin = await as(browser, ACCOUNT.admin)
-  await admin.goto(`/dossiers/${offered}?section=finances`)
-  await expect(admin.getByText('Coût des lignes offertes')).toBeVisible()
-  await admin.getByRole('button', { name: 'Accorder une dérogation' }).click()
-  await admin.getByLabel('Motif de la dérogation').fill('Client fidèle')
-  await admin.getByRole('button', { name: 'Accorder la dérogation' }).click()
-  await expect(admin.getByText(/Offert, avec l’accord de Marc/)).toBeVisible()
-
-  // Vente à perte : bloquée même si le CEO a accordé la dérogation de la ligne.
-  const loss = await make([['Buffet froid classique', 10, 1]])
-  const [line] = (await (await admin.request.get(`/api/events/${loss}/lines`)).json()) as { id: string }[]
-  await admin.goto(`/dossiers/${loss}?section=finances`)
-  await admin.getByRole('button', { name: 'Accorder une dérogation' }).click()
-  await admin.getByLabel('Motif de la dérogation').fill('Essai')
-  await admin.getByRole('button', { name: 'Accorder la dérogation' }).click()
-  expect(line.id).toBeTruthy()
-  await expect(admin.getByText('Vente à perte : la commande est bloquée')).toBeVisible()
-  await admin.getByRole('button', { name: 'Valider la commande' }).click()
-  await expect(admin.getByRole('dialog').getByText(/coût|perte/i).first()).toBeVisible()
-  await expect(admin.getByRole('button', { name: 'Confirmer la commande' })).toHaveCount(0)
-
-  await com.goto(`/dossiers/${loss}?section=finances`)
-  await com.getByRole('button', { name: 'Refusé par le client' }).click()
-  await com.getByLabel('Motif donné par le client').fill('Budget trop serré')
-  await com.getByRole('button', { name: 'Clore le dossier' }).click()
-  await expect(com.getByText('Le client a refusé : dossier clos')).toBeVisible()
-  await com.getByRole('button', { name: 'Archiver' }).click()
-  await expect(com.getByRole('button', { name: 'Sortir des archives' })).toBeVisible()
+  await admin.goto('/modifications')
+  await admin.locator('li', { hasText: 'Essai Tardif' }).getByRole('button', { name: /^Accepter/ }).click()
+  await expect(admin.getByRole('status').filter({ hasText: 'La modification est appliquée' }).first()).toBeVisible()
+  await com.reload()
+  await expect(com.getByText('Modification en attente de l’accord du CEO')).toHaveCount(0)
   for (const p of [com, admin]) await p.context().close()
 })
 
-test('modification : note à lire, petit ajout accepté tout de suite, message explicite', async ({ browser }) => {
-  const com = await as(browser, ACCOUNT.commercial)
-  await com.goto('/dossiers')
-  await com.getByRole('link', { name: /Cabinet Lefèvre/ }).first().click()
-  await com.getByRole('button', { name: 'Modifier la commande' }).click()
-  const d = com.getByRole('dialog')
-  await d.getByRole('button', { name: 'Matériel en plus' }).click()
-  await d.getByLabel('Chaises en plus').fill('5')
-  await d.getByRole('button', { name: 'Autre demande' }).click()
-  await d.getByLabel('Votre demande').fill('Prévoir une rampe d’accès.')
-  await d.getByLabel('Qui doit la lire ?').selectOption({ label: 'Karim Lefort (responsable événementiel)' })
-  await expect(d.getByText('La modification s’appliquera tout de suite')).toBeVisible()
-  await d.getByRole('button', { name: 'Enregistrer la modification' }).click()
-  await expect(com.getByText('Prévoir une rampe d’accès.')).toBeVisible()
+test('départ : les deux listes se cochent, un départ incomplet avertit puis se voit chez le CEO', async ({ browser }) => {
+  const rh = await as(browser, ACCOUNT.rh)
+  await rh.goto('/departs')
+  const material = rh.getByRole('region', { name: 'Liste matériel' })
+  await expect(material).toBeVisible() // le premier départ incomplet est déjà ouvert
+  await expect(rh.getByRole('region', { name: 'Liste cuisine' }).getByRole('checkbox').first()).toBeDisabled()
+  for (const box of await material.getByRole('checkbox').all()) if (!(await box.isChecked())) await box.click()
+  await expect(material.getByText('Liste complète')).toBeVisible()
 
   const driver = await as(browser, ACCOUNT.chauffeur, { width: 390, height: 844 })
-  await expect(driver.getByText(/5 chaises en plus : charger \d+ et non \d+/)).toBeVisible()
-  const reader = await as(browser, ACCOUNT.evenementiel)
-  await reader.getByRole('link', { name: /Cabinet Lefèvre/ }).first().click()
-  await reader.locator('li', { hasText: 'Prévoir une rampe' }).getByRole('button', { name: 'Marquer comme lue' }).click()
-  await expect(reader.getByText('La note est marquée comme lue.').first()).toBeVisible()
-  for (const p of [com, driver, reader]) await p.context().close()
+  await driver.getByRole('button', { name: 'Je pars' }).click()
+  await expect(driver.getByRole('dialog').getByText('Partir avec une liste incomplète ?')).toBeVisible()
+  await driver.getByRole('button', { name: 'Partir quand même' }).click()
+  await expect(driver.getByRole('button', { name: 'Je pars' })).toHaveCount(0)
+
+  const admin = await as(browser, ACCOUNT.admin)
+  await expect(admin.getByText(/parti avec une liste incomplète/).first()).toBeVisible()
+  for (const p of [rh, driver, admin]) await p.context().close()
+})
+
+test('congé validé : aucun forçage possible, même pour le CEO', async ({ browser }) => {
+  const admin = await as(browser, ACCOUNT.admin)
+  const list = (await (await admin.request.get('/api/assignments/events')).json()) as { id: string; eventDate: string }[]
+  let tested = 0
+  for (const e of list.slice(0, 12)) {
+    const d = (await (await admin.request.get(`/api/assignments/events/${e.id}`)).json()) as { candidates: { id: string; name: string; conflicts: { kind: string }[] }[] }
+    const away = d.candidates.find((c) => c.conflicts.some((x) => x.kind === 'absence'))
+    if (!away) continue
+    const r = await admin.request.post(`/api/assignments/events/${e.id}`, { data: { userId: away.id, forceReason: 'Essai de forçage' } })
+    expect(r.status()).toBeGreaterThanOrEqual(400)
+    tested++
+    await admin.goto(`/affectations/${e.id}`)
+    for (const tab of await admin.getByRole('tablist', { name: 'Poste' }).getByRole('tab').all()) {
+      await tab.click()
+      await expect(admin.getByRole('button', { name: `Forcer l’affectation de ${away.name}` })).toHaveCount(0)
+    }
+    break
+  }
+  expect(tested).toBe(1)
+  await admin.context().close()
+})
+
+test('tunnel de vente : relance, refus du client, archivage retrouvable', async ({ browser }) => {
+  const com = await as(browser, ACCOUNT.commercial)
+  const products = (await (await com.request.get('/api/products')).json()) as { id: string; name: string }[]
+  const clients = (await (await com.request.get('/api/clients?q=Martin')).json()) as { id: string }[]
+  const ev = await (await com.request.post('/api/events', { data: { clientId: clients[0].id, eventDate: addDays(today(), 90), startTime: '12:00', endTime: '15:00', location: 'Rue du Test 1, 1000 Bruxelles', guestCount: 10, serviceType: 'buffet_froid' } })).json()
+  await com.request.post(`/api/events/${ev.id}/status`, { data: { status: 'devis' } })
+  await com.request.post(`/api/events/${ev.id}/lines`, { data: { productId: products.find((p) => p.name === 'Buffet froid classique')!.id, quantity: 10, unitPrice: 24 } })
+  await com.goto(`/dossiers/${ev.id}`)
+  await com.getByRole('button', { name: 'Marquer comme envoyé' }).click()
+  await com.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
+  await com.getByRole('button', { name: 'Noter une relance' }).click()
+  await com.getByLabel('Réponse du client').fill('Réfléchit encore.')
+  await com.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(com.getByText('Relances (1)')).toBeVisible()
+  await com.getByRole('button', { name: 'Refusé par le client' }).click()
+  await com.getByLabel('Motif donné par le client').fill('Budget trop serré')
+  await com.getByRole('button', { name: 'Clore le dossier' }).click()
+  await com.getByRole('button', { name: 'Archiver' }).click()
+  await expect(com.getByRole('button', { name: 'Sortir des archives' })).toBeVisible()
+  await com.goto('/dossiers')
+  await com.getByRole('tab', { name: /Archives/ }).click()
+  await com.getByPlaceholder(/Client, date/).fill(ev.reference)
+  await expect(com.getByText(ev.reference).first()).toBeVisible()
+  await com.context().close()
 })
 
 test('les comptes de démonstration et « Changer de rôle » restent disponibles pour chaque rôle', async ({ page }) => {

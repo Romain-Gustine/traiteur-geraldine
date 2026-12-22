@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test'
 
 // Tests de bout en bout : instance SÉPARÉE (ports 5273 et 3101, base temporaire) — l'environnement de l'utilisateur
 // (npm run dev : ports 5173 et 3001, data/traiteur.db) n'est jamais touché.
+// Les écrans testés sont ceux de la version compilée (dist), comme en ligne : `npm run test:e2e` la compile d'abord.
 const RUN = (process.env.E2E_RUN ??= String(Date.now())) // un identifiant par exécution, hérité par les processus de test
 const SHIFT = Number(process.env.E2E_SHIFT ?? 0) // deux séries en parallèle : la seconde décale ses ports (npm run test:e2e)
 const DB = join(tmpdir(), `traiteur-e2e-${RUN}-${SHIFT}`, 'e2e.db')
@@ -25,6 +26,6 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'npx tsx server/index.ts', url: `http://127.0.0.1:${API_PORT}/api/auth/me`, env: { DB_PATH: DB, API_PORT, FRONT_PORT: WEB_PORT }, reuseExistingServer: false, timeout: 60_000 },
-    { command: `npx vite --port ${WEB_PORT} --strictPort`, url: `http://localhost:${WEB_PORT}`, env: { API_PORT }, reuseExistingServer: false, timeout: 60_000 },
+    { command: `npx vite preview --port ${WEB_PORT} --strictPort`, url: `http://localhost:${WEB_PORT}`, env: { API_PORT }, reuseExistingServer: false, timeout: 60_000 },
   ],
 })
