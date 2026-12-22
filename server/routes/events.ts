@@ -1,28 +1,26 @@
 import { Router } from 'express'
 import { checkPrepareQuote } from '../../src/domain/eventRules.ts'
-import { formatDate, formatEuro, todayIso } from '../../src/domain/format.ts'
-import { daysBeforeEvent, explainMode, modificationMode } from '../../src/domain/modification.ts'
-import { isSoldAtLoss } from '../../src/domain/margin.ts'
+import { formatDate, formatEuro, nowLocal, todayIso } from '../../src/domain/format.ts'
+import { explainMode, hoursBeforeEvent, modificationMode } from '../../src/domain/modification.ts'
 import { RESOURCE_KINDS, type ResourceNeeds } from '../../src/domain/feasibility.ts'
 import { FEASIBILITY_CHECK_ID, validateOrder, type OrderContext } from '../../src/domain/orderValidation.ts'
-import { isBelowMin, isBlockingStatus, linePriceStatus, type PricedLine } from '../../src/domain/pricing.ts'
-import { defaultFollowUp, QUOTE_STATE_LABELS, quoteState, type QuoteTracking, type StoredState } from '../../src/domain/quoteTracking.ts'
+import { isBelowMin, isBlockingStatus, isOverrideKind, linePriceStatus, OVERRIDE_KIND_LABELS, type PricedLine } from '../../src/domain/pricing.ts'
+import { defaultFollowUp, isFollowUpDue, QUOTE_STATE_LABELS, quoteState, type QuoteTracking, type StoredState } from '../../src/domain/quoteTracking.ts'
 import { isValidLine } from '../../src/domain/quote.ts'
 import { SERVICE_TYPES } from '../../src/domain/serviceTypes.ts'
 import { canTransition, isArchivable, isEditableInPhase1 } from '../../src/domain/statuses.ts'
 import { MANAGERS, requireRole } from '../auth.ts'
 import { feasibilityFor, loadItemNeeds, loadNeeds } from '../feasibility.ts'
-import { eventMargin } from '../margins.ts'
 import { applyChangeset, describeChangeset, ModificationError, parseChangeset, planModification } from '../modifications.ts'
 import { notify, usersWithRole } from '../notify.ts'
-import { addNote, saveNeeds } from '../ops.ts'
+import { saveNeeds } from '../ops.ts'
 import { loadSettings } from '../settings.ts'
 import type { Db } from '../db.ts'
 import { newId, nowIso } from '../db.ts'
 import type { EventRow } from '../eventData.ts'
 import { audit, auditDiff, insertEvent, type EventFields } from '../repo.ts'
 
-type ClientRow = { id: string; last_name: string; first_name: string; company: string | null; phone: string | null; email: string | null }
+type ClientRow = { id: string; last_name: string; first_name: string; company: string | null; phone: string | null; email: string | null; source: string | null }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -52,15 +50,16 @@ export function eventRoutes(db: Db) {
   const r = Router()
   r.use(requireRole(...MANAGERS))
 
-  // 6.6 : suivi du devis (Envoyé, Accepté, Refusé, À relancer).
+  // 6.7 : suivi du devis (Envoyé, Accepté, Refusé, À relancer).
   const trackingOf = (id: string): QuoteTracking => {
-    const t = db.prepare('SELECT status, sent_at, follow_up_on, reason FROM quote_tracking WHERE event_id = ?').get(id) as { status: StoredState; sent_at: string | null; follow_up_on: string | null; reason: string | null } | undefined
+    const t = db.prepare('SELECT t.status, t.sent_at, e.follow_up_on, t.reason FROM quote_tracking t JOIN events e ON e.id = t.event_id WHERE t.event_id = ?').get(id) as { status: StoredState; sent_at: string | null; follow_up_on: string | null; reason: string | null } | undefined
     return t ? { status: t.status, sentAt: t.sent_at, followUpOn: t.follow_up_on, reason: t.reason } : null
   }
   const saveTracking = (id: string, status: StoredState, p: { sentAt?: string | null; followUpOn?: string | null; reason?: string | null }, userId: string) => {
     const before = trackingOf(id)
-    db.prepare('INSERT INTO quote_tracking (event_id, status, sent_at, follow_up_on, reason, updated_by, updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (event_id) DO UPDATE SET status = excluded.status, sent_at = excluded.sent_at, follow_up_on = excluded.follow_up_on, reason = excluded.reason, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
-      .run(id, status, p.sentAt === undefined ? (before?.sentAt ?? null) : p.sentAt, p.followUpOn ?? null, p.reason ?? null, userId, nowIso())
+    db.prepare('INSERT INTO quote_tracking (event_id, status, sent_at, reason, updated_by, updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT (event_id) DO UPDATE SET status = excluded.status, sent_at = excluded.sent_at, reason = excluded.reason, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
+      .run(id, status, p.sentAt === undefined ? (before?.sentAt ?? null) : p.sentAt, p.reason ?? null, userId, nowIso())
+    db.prepare('UPDATE events SET follow_up_on = ? WHERE id = ?').run(p.followUpOn ?? null, id)
     audit(db, 'quote_tracking', id, id, 'suivi_devis', before ? QUOTE_STATE_LABELS[before.status] : null, `${QUOTE_STATE_LABELS[status]}${p.followUpOn ? `, relance le ${formatDate(p.followUpOn)}` : ''}${p.reason ? ` — motif : ${p.reason}` : ''}`, userId)
   }
 
@@ -71,7 +70,7 @@ export function eventRoutes(db: Db) {
       id: e.id,
       reference: e.reference,
       status: e.status,
-      client: c ? { id: c.id, lastName: c.last_name, firstName: c.first_name, company: c.company, phone: c.phone, email: c.email } : null,
+      client: c ? { id: c.id, lastName: c.last_name, firstName: c.first_name, company: c.company, phone: c.phone, email: c.email, source: c.source } : null,
       eventDate: e.event_date,
       startTime: e.start_time,
       endTime: e.end_time,
@@ -82,6 +81,10 @@ export function eventRoutes(db: Db) {
       onsiteContact: e.onsite_contact,
       invoiceNumber: (db.prepare('SELECT number FROM invoices WHERE event_id = ?').get(e.id) as { number: string } | undefined)?.number ?? null,
       archived: e.archived_at !== null,
+      followUpOn: e.follow_up_on,
+      followUpDue: isFollowUpDue(e.status, e.follow_up_on, todayIso()),
+      departedAt: e.departed_at,
+      departureNote: e.departure_note,
       quote: { tracking, state: quoteState(tracking, todayIso()), defaultFollowUpOn: defaultFollowUp(todayIso(), loadSettings(db).quote_followup_days) },
       updatedAt: e.updated_at,
     }
@@ -148,37 +151,40 @@ export function eventRoutes(db: Db) {
   type LineRow = { id: string; event_id: string; product_id: string; label: string; quantity: number; unit_price_cents: number | null; min_price_cents: number | null }
   type OverrideRow = {
     id: string; status: 'demandee' | 'accordee'; price_cents: number; min_price_cents: number
-    requested_at: string | null; approved_at: string | null; reason: string | null
+    requested_at: string | null; approved_at: string | null; reason: string | null; kind: keyof typeof OVERRIDE_KIND_LABELS | null; request_reason: string | null
     requester: string | null; approver: string | null
   }
-  // Le prix minimum (US4B) vient de product_prices : cette route n'est ouverte qu'à admin_ceo et commercial.
-  const LINE_SQL = `SELECT l.*, p.unit_price_cents, pp.min_price_cents FROM quote_lines l
-    LEFT JOIN quote_line_prices p ON p.quote_line_id = l.id LEFT JOIN product_prices pp ON pp.product_id = l.product_id`
-  // Dérogation en cours (demandée ou accordée) d'une ligne ; les dérogations tombées ne sont plus renvoyées.
+  // 6.3 : le prix minimum est celui en vigueur quand la ligne a été ajoutée (un changement de catalogue ne touche que les futurs
+  // devis). Cette route n'est ouverte qu'à admin_ceo et commercial.
+  const LINE_SQL = `SELECT l.*, p.unit_price_cents, p.min_price_cents FROM quote_lines l LEFT JOIN quote_line_prices p ON p.quote_line_id = l.id`
+  // Dérogation en cours (demandée ou accordée) d'une ligne ; les dérogations tombées ou refusées ne comptent plus.
   const activeOverride = (lineId: string) =>
     db
       .prepare(
-        `SELECT o.id, o.status, o.price_cents, o.min_price_cents, o.requested_at, o.approved_at, o.reason,
+        `SELECT o.id, o.status, o.price_cents, o.min_price_cents, o.requested_at, o.approved_at, o.reason, o.kind, o.request_reason,
                 ru.first_name || ' ' || ru.last_name AS requester, au.first_name || ' ' || au.last_name AS approver
          FROM price_overrides o LEFT JOIN users ru ON ru.id = o.requested_by LEFT JOIN users au ON au.id = o.approved_by
-         WHERE o.quote_line_id = ? AND o.status <> 'tombee' ORDER BY COALESCE(o.approved_at, o.requested_at) DESC LIMIT 1`,
+         WHERE o.quote_line_id = ? AND o.status IN ('demandee','accordee') ORDER BY COALESCE(o.approved_at, o.requested_at) DESC LIMIT 1`,
       )
       .get(lineId) as OverrideRow | undefined
   const pricedLine = (l: LineRow): PricedLine => {
     const o = activeOverride(l.id)
     return { id: l.id, label: l.label, unitPrice: (l.unit_price_cents ?? 0) / 100, minPrice: (l.min_price_cents ?? 0) / 100, override: o ? { status: o.status, price: o.price_cents / 100 } : null }
   }
+  // Dernier refus du CEO, tant que le prix refusé est encore celui de la ligne.
+  const refusalOf = (l: LineRow) =>
+    (db.prepare("SELECT reason FROM price_overrides WHERE quote_line_id = ? AND status = 'refusee' AND price_cents = ? ORDER BY approved_at DESC LIMIT 1").get(l.id, l.unit_price_cents) as { reason: string } | undefined)?.reason ?? null
   const toLine = (l: LineRow) => {
     const priced = pricedLine(l)
     const o = activeOverride(l.id)
-    // Décision (Phase 2) : un changement de prix minimum ne réévalue que les dossiers au statut Devis.
     // Une fois commandé, un dossier n'est jamais rebloqué : ses lignes ne sont plus signalées.
     const status = linePriceStatus(priced)
     const frozen = find(l.event_id)!.status !== 'devis' && isBlockingStatus(status)
     return {
       id: l.id, eventId: l.event_id, productId: l.product_id, label: l.label, quantity: l.quantity,
       unitPrice: priced.unitPrice, minPrice: priced.minPrice, priceStatus: frozen ? ('ok' as const) : status,
-      override: o ? { status: o.status, price: o.price_cents / 100, minPriceAtDecision: o.min_price_cents / 100, requestedBy: o.requester, requestedAt: o.requested_at, approvedBy: o.approver, approvedAt: o.approved_at, reason: o.reason } : null,
+      override: o ? { status: o.status, price: o.price_cents / 100, minPriceAtDecision: o.min_price_cents / 100, requestedBy: o.requester, requestedAt: o.requested_at, approvedBy: o.approver, approvedAt: o.approved_at, reason: o.reason, kind: o.kind ? OVERRIDE_KIND_LABELS[o.kind] : null, requestReason: o.request_reason } : null,
+      refusal: status === 'below_min' ? refusalOf(l) : null,
     }
   }
   const linesOf = (eventId: string) => db.prepare(`${LINE_SQL} WHERE l.event_id = ? ORDER BY l.position, l.created_at`).all(eventId) as LineRow[]
@@ -206,7 +212,7 @@ export function eventRoutes(db: Db) {
     db.transaction(() => {
       const position = (db.prepare('SELECT COUNT(*) AS n FROM quote_lines WHERE event_id = ?').get(e.id) as { n: number }).n
       db.prepare('INSERT INTO quote_lines (id, event_id, product_id, label, quantity, position, created_at) VALUES (?,?,?,?,?,?,?)').run(id, e.id, product.id, product.name, v.quantity, position, nowIso())
-      db.prepare('INSERT INTO quote_line_prices (quote_line_id, unit_price_cents) VALUES (?,?)').run(id, v.cents)
+      db.prepare('INSERT INTO quote_line_prices (quote_line_id, unit_price_cents, min_price_cents) VALUES (?,?,COALESCE((SELECT min_price_cents FROM product_prices WHERE product_id = ?), 0))').run(id, v.cents, product.id)
       audit(db, 'quote_lines', id, e.id, '(création)', null, product.name, req.user!.id)
       audit(db, 'quote_line_prices', id, e.id, 'unit_price', null, v.cents / 100, req.user!.id)
     })()
@@ -259,18 +265,25 @@ export function eventRoutes(db: Db) {
     return { line, priced }
   }
 
-  // « Demander une dérogation » : le commercial marque la ligne en attente ; l'admin la voit sur la fiche.
+  // 6.3 : « Demander une dérogation » depuis la ligne, avec un motif. Le CEO la voit sur son tableau de bord et la décide
+  // (server/routes/overrides.ts).
   r.post('/lines/:lineId/override-request', (req, res) => {
     const found = lineForOverride(req.params.lineId)
     if ('error' in found) return void res.status(found.error.status).json({ error: found.error.message })
     const { line, priced } = found
+    const kind = req.body?.kind
+    const why = str(req.body?.reason)
+    if (!isOverrideKind(kind) || !why) return void res.status(422).json({ error: 'Indiquez la raison de la dérogation et une explication pour le CEO.' })
+    if (why.length > 500) return void res.status(422).json({ error: 'Le motif est trop long (500 caractères au maximum).' })
     if (linePriceStatus(priced) !== 'below_min') return void res.status(409).json({ error: 'Une dérogation est déjà demandée ou accordée pour cette ligne.' })
     const id = newId()
     db.transaction(() => {
       db.prepare(
-        "INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, requested_by, requested_at) VALUES (?,?,?,'demandee',?,?,?,?)",
-      ).run(id, line.event_id, line.id, line.unit_price_cents ?? 0, line.min_price_cents ?? 0, req.user!.id, nowIso())
-      audit(db, 'price_overrides', id, line.event_id, 'derogation', null, `demandée pour ${line.label} à ${euro(priced.unitPrice)} (minimum ${euro(priced.minPrice)})`, req.user!.id)
+        "INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, kind, request_reason, requested_by, requested_at) VALUES (?,?,?,'demandee',?,?,?,?,?,?)",
+      ).run(id, line.event_id, line.id, line.unit_price_cents ?? 0, line.min_price_cents ?? 0, kind, why, req.user!.id, nowIso())
+      const ref = find(line.event_id)!.reference
+      notify(db, usersWithRole(db, 'admin_ceo'), line.event_id, 'demande_derogation', `Dérogation de prix demandée : ${ref}`, [`${line.label} (${OVERRIDE_KIND_LABELS[kind].toLowerCase()}) : ${why}`, 'Ouvrez « Demandes à décider ».'])
+      audit(db, 'price_overrides', id, line.event_id, 'derogation', null, `demandée pour ${line.label} à ${euro(priced.unitPrice)} (minimum ${euro(priced.minPrice)}) — ${OVERRIDE_KIND_LABELS[kind].toLowerCase()} : ${why}`, req.user!.id)
     })()
     res.status(201).json(toLine(db.prepare(`${LINE_SQL} WHERE l.id = ?`).get(line.id) as LineRow))
   })
@@ -317,7 +330,7 @@ export function eventRoutes(db: Db) {
   })
 
   // ---------- Besoins en ressources (US4A) ----------
-  // Proposés par la règle de src/domain/feasibility.ts (1 serveur / 25, 1 cuisinier / 40, 1 chauffeur et 1 véhicule / 150), modifiables.
+  // Proposés par la règle de src/domain/feasibility.ts (1 serveur / 25, 1 chauffeur et 1 véhicule / 150), modifiables.
   const needsPayload = (e: EventRow) => {
     const n = loadNeeds(db, e)
     const itemNeeds = loadItemNeeds(db, e.id)
@@ -336,7 +349,7 @@ export function eventRoutes(db: Db) {
   r.put('/:id/needs', (req, res) => {
     const e = find(req.params.id)
     if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
-    if (e.status !== 'devis' && e.status !== 'commande') return void res.status(409).json({ error: 'Les besoins se modifient tant que le dossier est au statut Devis ou Commandé.' })
+    if (e.status !== 'devis') return void res.status(409).json({ error: 'Pour une commande, les besoins se changent avec « Modifier la commande ».' })
     const body = (req.body ?? {}) as { needs?: Record<string, unknown>; items?: { itemId: string; quantity: number }[] }
     const next = {} as ResourceNeeds
     for (const k of RESOURCE_KINDS) {
@@ -361,20 +374,14 @@ export function eventRoutes(db: Db) {
   })
 
   // ---------- Valider la commande (Devis → Commandé) ----------
-  // Vente à perte : le commercial apprend que c'est bloqué, sans voir le coût de revient.
-  const lossOf = (id: string, role: string): OrderContext['soldAtLoss'] => {
-    const m = eventMargin(db, id)
-    if (!isSoldAtLoss(m)) return null
-    return { details: role === 'admin_ceo' ? [`Total du devis : ${formatEuro(m.total)}. Coût de revient : ${formatEuro(m.cost)}.`] : [] }
-  }
-  const orderContext = (e: EventRow, role: string): OrderContext => ({ event: { startTime: e.start_time, endTime: e.end_time }, lines: linesOf(e.id).map(pricedLine), feasibility: feasibilityFor(db, e) ?? undefined, soldAtLoss: lossOf(e.id, role) })
+  const orderContext = (e: EventRow): OrderContext => ({ event: { startTime: e.start_time, endTime: e.end_time }, lines: linesOf(e.id).map(pricedLine), feasibility: feasibilityFor(db, e) ?? undefined })
 
   // Aperçu des contrôles, sans rien modifier : l'écran affiche en permanence ce qui bloque encore.
   r.get('/:id/checks', (req, res) => {
     const e = find(req.params.id)
     if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
     if (e.status !== 'devis') return void res.json({ ok: true, blockers: [], onlyFeasibility: false })
-    const v = validateOrder(orderContext(e, req.user!.role))
+    const v = validateOrder(orderContext(e))
     res.json({ ...v, onlyFeasibility: !v.ok && v.blockers.every((b) => b.check === FEASIBILITY_CHECK_ID) })
   })
 
@@ -390,7 +397,7 @@ export function eventRoutes(db: Db) {
     if (force && req.user!.role !== 'admin_ceo') return void res.status(403).json({ error: 'Seul l’administrateur (CEO) peut forcer la validation.' })
     if (force && !justification) return void res.status(422).json({ error: 'Indiquez la justification du forçage : elle sera conservée dans l’historique.' })
     if (force && justification!.length > 500) return void res.status(422).json({ error: 'La justification est trop longue (500 caractères au maximum).' })
-    const ctx = orderContext(e, req.user!.role)
+    const ctx = orderContext(e)
     const result = validateOrder(ctx, undefined, force ? [FEASIBILITY_CHECK_ID] : [])
     if (!result.ok) return void res.status(422).json({ error: 'La commande ne peut pas être validée pour le moment.', ...result, onlyFeasibility: result.blockers.every((b) => b.check === FEASIBILITY_CHECK_ID) })
     db.transaction(() => {
@@ -407,14 +414,15 @@ export function eventRoutes(db: Db) {
   })
 
   // ---------- Modifier une commande à la dernière minute (US6) ----------
-  // 6.4 : jamais de refus. Avant la limite, tout s'applique ; après, les petites modifications s'appliquent et les autres
-  // partent en demande d'accord. Seul un événement passé, clôturé ou pas encore commandé ne se modifie pas ici.
+  // 6.3 : tout s'applique jusqu'à 24 h avant le début ; après, la modification part en demande d'accord au CEO (jamais bloquée
+  // définitivement). Seul un événement passé, clôturé ou pas encore commandé ne se modifie pas ici.
   const OPEN = ['commande', 'en_cours']
   const modificationInfo = (e: EventRow, role: string) => {
-    const s = loadSettings(db)
-    const days = e.event_date ? daysBeforeEvent(e.event_date, todayIso()) : 0
-    const mode = !OPEN.includes(e.status) || days < 0 ? ('refuse' as const) : modificationMode(role, days, s)
-    return { mode, daysBefore: days, deadlineDays: s.modification_deadline_days, smallGuestsMax: s.small_guests_max, smallMaterialMax: s.small_material_max, explanation: explainMode(mode, role, days, s) }
+    const deadlineHours = loadSettings(db).modification_deadline_hours
+    const hours = e.event_date ? hoursBeforeEvent(e.event_date, e.start_time, nowLocal()) : 0
+    const past = e.event_date !== null && e.event_date < todayIso()
+    const mode = !OPEN.includes(e.status) || past ? ('refuse' as const) : modificationMode(role, hours, deadlineHours)
+    return { mode, past, hoursBefore: hours, deadlineHours, explanation: explainMode(mode, hours, deadlineHours) }
   }
 
   r.get('/:id/modification', (req, res) => {
@@ -440,31 +448,24 @@ export function eventRoutes(db: Db) {
     if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
     if (!OPEN.includes(e.status)) return void res.status(409).json({ error: 'Seul un dossier commandé se modifie ici : un devis se modifie directement dans le devis.' })
     const info = modificationInfo(e, req.user!.role)
-    if (info.mode === 'refuse') return void res.status(409).json({ error: info.daysBefore < 0 ? 'L’événement est passé : sa commande ne peut plus être modifiée.' : info.explanation })
+    if (info.mode === 'refuse') return void res.status(409).json({ error: info.past ? 'L’événement est passé : sa commande ne peut plus être modifiée.' : info.explanation })
     try {
       const cs = parseChangeset(db, e, req.body)
-      const plan = planModification(db, e, cs, req.user!.role, info.daysBefore)
-      if (plan.mode === 'direct') {
+      if (planModification(db, cs, req.user!.role, info.hoursBefore) === 'direct') {
         const priceReason = req.user!.role === 'admin_ceo' ? str(req.body?.priceOverrideReason) : null
         const result = applyChangeset(db, e, cs, req.user!.id, { priceOverrideReason: priceReason })
         const fresh = find(e.id)!
-        // 6.4 : au-dessus du seuil de matériel, le CEO est alerté même si la modification s'applique.
-        if (plan.alertCeo && req.user!.role !== 'admin_ceo') notify(db, usersWithRole(db, 'admin_ceo'), e.id, 'seuil', `Modification importante : ${e.reference}`, result.changes.map((c) => c.text).filter(Boolean))
         return void res.json({ applied: true, changes: result.changes.map((c) => c.financialText ?? c.text), notified: result.notified, warnings: feasibilityFor(db, fresh)?.messages ?? [] })
       }
-      // Au-delà de la date limite : demande en attente (les contrôles de prix s'appliquent déjà à la demande).
+      // Après la limite, ou avec un prix sous le minimum : demande en attente de l'accord du CEO.
       const described = describeChangeset(db, e, cs)
-      // La note part tout de suite : elle n'attend pas l'accord.
-      if (cs.note) db.transaction(() => addNote(db, e, cs.note!.text, cs.note!.readerId, req.user!.id))()
-      if (described.length === 0 && cs.note) return void res.json({ applied: true, changes: ['Note transmise'], notified: 1, warnings: [] })
       if (described.length === 0) throw new ModificationError(422, 'Ces valeurs sont déjà celles du dossier : aucune modification à enregistrer.')
       const id = newId()
       const lines = described.map((c) => c.financialText ?? c.text)
       db.transaction(() => {
-        db.prepare('INSERT INTO change_requests (id, event_id, requested_by, requested_at, payload, summary, public_summary, needs_ceo) VALUES (?,?,?,?,?,?,?,?)').run(id, e.id, req.user!.id, nowIso(), JSON.stringify({ fields: cs.fields, lines: cs.lines, items: cs.items }), JSON.stringify(lines), JSON.stringify(described.map((c) => c.text).filter(Boolean)), plan.needsCeo ? 1 : 0)
+        db.prepare('INSERT INTO change_requests (id, event_id, requested_by, requested_at, payload, summary) VALUES (?,?,?,?,?,?)').run(id, e.id, req.user!.id, nowIso(), JSON.stringify(cs), JSON.stringify(lines))
         audit(db, 'change_requests', id, e.id, 'demande_modification', null, `en attente : ${lines.join(' ; ')}`, req.user!.id)
-        const delegate = plan.needsCeo ? null : loadSettings(db).change_approver_role
-        notify(db, usersWithRole(db, 'admin_ceo', ...(delegate ? [delegate] : [])), e.id, 'demande_modification', `Demande de modification à valider : ${e.reference}`, [`${req.user!.firstName} ${req.user!.lastName} demande une modification à ${info.daysBefore} jour${info.daysBefore > 1 ? 's' : ''} de l’événement. Ouvrez « Demandes à décider » pour l’accepter ou la refuser.`])
+        notify(db, usersWithRole(db, 'admin_ceo'), e.id, 'demande_modification', `Demande de modification à valider : ${e.reference}`, [`${req.user!.firstName} ${req.user!.lastName} demande une modification ${info.hoursBefore >= 0 ? `à ${info.hoursBefore} h de l’événement` : 'pendant l’événement'}. Ouvrez « Demandes à décider » pour l’accepter ou la refuser.`])
       })()
       res.status(202).json({ applied: false, requestId: id, changes: lines })
     } catch (err) {
@@ -473,12 +474,33 @@ export function eventRoutes(db: Db) {
     }
   })
 
-  // ---------- Suivi du devis (6.6) ----------
+  // ---------- Relances (6.7) : prospection et devis ----------
+  r.get('/:id/follow-ups', (req, res) => {
+    const rows = db.prepare("SELECT f.id, f.note, f.next_on, f.at, u.first_name || ' ' || u.last_name AS by FROM follow_ups f LEFT JOIN users u ON u.id = f.by_id WHERE f.event_id = ? ORDER BY f.at DESC").all(req.params.id) as { id: string; note: string; next_on: string | null; at: string; by: string | null }[]
+    res.json(rows.map((f) => ({ id: f.id, note: f.note, nextOn: f.next_on, at: f.at, by: f.by })))
+  })
+  r.post('/:id/follow-ups', (req, res) => {
+    const e = find(req.params.id)
+    if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
+    if (e.status !== 'demande' && e.status !== 'devis') return void res.status(409).json({ error: 'On relance un client en prospection ou au stade du devis.' })
+    const note = str(req.body?.note)
+    const next = str(req.body?.nextOn)
+    if (!note || note.length > 500) return void res.status(422).json({ error: 'Résumez la réponse du client (500 caractères au maximum).' })
+    if (!next || !DATE.test(next) || next < todayIso()) return void res.status(422).json({ error: 'Indiquez la date de la prochaine relance.' })
+    db.transaction(() => {
+      db.prepare('INSERT INTO follow_ups (id, event_id, note, next_on, by_id, at) VALUES (?,?,?,?,?,?)').run(newId(), e.id, note, next, req.user!.id, nowIso())
+      db.prepare('UPDATE events SET follow_up_on = ?, updated_at = ? WHERE id = ?').run(next, nowIso(), e.id)
+      audit(db, 'follow_ups', e.id, e.id, 'relance', null, `${note} (prochaine relance le ${formatDate(next)})`, req.user!.id)
+    })()
+    res.json(toEvent(find(e.id)!))
+  })
+
+  // ---------- Suivi du devis (6.7) ----------
   r.post('/:id/tracking', (req, res) => {
     const e = find(req.params.id)
     if (!e) return void res.status(404).json({ error: 'Dossier introuvable.' })
-    if (e.status !== 'devis') return void res.status(409).json({ error: 'Le suivi concerne un dossier au statut Devis.' })
     const status = req.body?.status as StoredState
+    if (e.status !== 'devis' && !(e.status === 'demande' && status === 'refuse')) return void res.status(409).json({ error: 'Le suivi concerne un dossier au statut Devis.' })
     const follow = str(req.body?.followUpOn)
     const reason = str(req.body?.reason)
     if (!['envoye', 'accepte', 'refuse'].includes(status)) return void res.status(422).json({ error: 'Suivi inconnu.' })
@@ -491,7 +513,7 @@ export function eventRoutes(db: Db) {
       if (status === 'refuse') {
         // Un refus clôt proprement le dossier : statut « Refusé », demandes de dérogation en attente abandonnées.
         db.prepare("UPDATE events SET status = 'refuse', updated_at = ? WHERE id = ?").run(nowIso(), e.id)
-        audit(db, 'events', e.id, e.id, 'status', 'devis', 'refuse', req.user!.id)
+        audit(db, 'events', e.id, e.id, 'status', e.status, 'refuse', req.user!.id)
         db.prepare("UPDATE price_overrides SET status = 'tombee' WHERE event_id = ? AND status = 'demandee'").run(e.id)
       }
     })()
@@ -509,14 +531,6 @@ export function eventRoutes(db: Db) {
       audit(db, 'events', e.id, e.id, 'archive', e.archived_at ? 'archivé' : 'actif', archived ? 'archivé' : 'actif', req.user!.id)
     })()
     res.json(toEvent(find(e.id)!))
-  })
-
-  // ---------- Marge (6.6) : coût de revient et marge, CEO seulement ----------
-  r.get('/:id/margin', requireRole('admin_ceo'), (req, res) => {
-    const id = String(req.params.id)
-    if (!find(id)) return void res.status(404).json({ error: 'Dossier introuvable.' })
-    const m = eventMargin(db, id)
-    res.json({ ...m, soldAtLoss: isSoldAtLoss(m) })
   })
 
   // ---------- Historique ----------

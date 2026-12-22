@@ -4,7 +4,7 @@ import { BILLING, requireRole } from '../auth.ts'
 import type { Db } from '../db.ts'
 import { nowIso } from '../db.ts'
 import { getEvent, titleOf, type EventRow } from '../eventData.ts'
-import { customerOf, eventInvoiceLines, invoiceTotalsOf, issueInvoice, vatMap, type InvoiceRow } from '../invoicing.ts'
+import { invoiceTotalsOf, type InvoiceRow } from '../invoicing.ts'
 import { audit } from '../repo.ts'
 
 const eur = (cents: number) => cents / 100
@@ -21,59 +21,49 @@ export function invoiceRoutes(db: Db) {
     totalExcl: eur(t.totalExclCents), totalVat: eur(t.totalVatCents), totalIncl: eur(t.totalInclCents),
   })
 
-  // US2 : rapport d'événement envoyé, consultable depuis la facture avant l'émission (branché par la story US2).
-  const reportOf = (eventId: string): unknown => {
-    const row = db
-      .prepare("SELECT r.id, r.status, r.course, r.incidents, r.client_remarks, r.gaps, r.sent_at, u.first_name || ' ' || u.last_name AS author FROM event_reports r JOIN users u ON u.id = r.author_id WHERE r.event_id = ? AND r.status = 'envoye'")
-      .get(eventId) as { id: string; status: string; course: string | null; incidents: string | null; client_remarks: string | null; gaps: string | null; sent_at: string | null; author: string } | undefined
-    return row ? { id: row.id, course: row.course, incidents: row.incidents, clientRemarks: row.client_remarks, gaps: row.gaps, sentAt: row.sent_at, author: row.author } : null
-  }
+  // 6.5 : la facturation sait seulement que le rapport est reçu, jamais ce qu'il contient.
+  const reportReceived = (eventId: string) => Boolean(db.prepare("SELECT 1 FROM event_reports WHERE event_id = ? AND status = 'envoye'").get(eventId))
 
-  // Liste « À facturer » : tous les dossiers Clôturé non facturés, du plus ancien au plus récent.
+  // 6.3 : « Dossiers à facturer » = factures générées à la clôture, pas encore transmises au client. La plus ancienne d'abord.
   r.get('/to-invoice', (_req, res) => {
-    const rows = db
-      .prepare("SELECT e.* FROM events e WHERE e.status = 'cloture' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.event_id = e.id) ORDER BY e.event_date, e.created_at")
-      .all() as EventRow[]
-    const vat = vatMap(db)
-    res.json(
-      rows.map((e) => ({
-        eventId: e.id, reference: e.reference, title: titleOf(db, e), customer: customerOf(db, e.client_id), eventDate: e.event_date, guestCount: e.guest_count, closedAt: e.updated_at,
-        totalIncl: eur(computeInvoice(eventInvoiceLines(db, e.id), vat).totalInclCents),
-        reportSent: Boolean(reportOf(e.id)),
-      })),
-    )
+    const rows = db.prepare('SELECT i.*, e.reference, e.event_date, e.guest_count, e.service_type, e.client_id FROM invoices i JOIN events e ON e.id = i.event_id WHERE i.sent_at IS NULL ORDER BY e.event_date').all() as (InvoiceRow & Pick<EventRow, 'reference' | 'event_date' | 'guest_count' | 'service_type' | 'client_id'>)[]
+    res.json(rows.map((i) => ({ eventId: i.event_id, number: i.number, reference: i.reference, title: titleOf(db, i), customer: i.customer, eventDate: i.event_date, guestCount: i.guest_count, totalIncl: eur(i.total_incl_cents), reportReceived: reportReceived(i.event_id) })))
   })
 
   r.get('/issued', (_req, res) => {
-    const rows = db.prepare('SELECT i.*, e.reference FROM invoices i JOIN events e ON e.id = i.event_id ORDER BY i.issued_on DESC, i.number DESC LIMIT 200').all() as (InvoiceRow & { reference: string })[]
+    const rows = db.prepare('SELECT i.*, e.reference FROM invoices i JOIN events e ON e.id = i.event_id WHERE i.sent_at IS NOT NULL ORDER BY i.issued_on DESC, i.number DESC LIMIT 200').all() as (InvoiceRow & { reference: string })[]
     res.json(rows.map((i) => ({ id: i.id, eventId: i.event_id, number: i.number, reference: i.reference, customer: i.customer, issuedOn: i.issued_on, totalIncl: eur(i.total_incl_cents), exported: i.exported_at !== null })))
   })
 
-  // Facture d'un dossier : émise (copie figée) ou aperçu calculé sur les quantités et prix finaux.
+  // Facture d'un dossier : copie figée au moment de la clôture (détail, TVA, total TTC).
   r.get('/event/:eventId', (req, res) => {
     const e = getEvent(db, req.params.eventId)
-    if (!e || e.status !== 'cloture') return void res.status(404).json({ error: 'Seul un dossier clôturé a une facture.' })
-    const inv = db.prepare('SELECT * FROM invoices WHERE event_id = ?').get(e.id) as InvoiceRow | undefined
-    const totals = inv ? invoiceTotalsOf(db, inv.id) : computeInvoice(eventInvoiceLines(db, e.id), vatMap(db))
+    const inv = db.prepare('SELECT * FROM invoices WHERE event_id = ?').get(req.params.eventId) as InvoiceRow | undefined
+    if (!e || !inv) return void res.status(404).json({ error: 'La facture est générée automatiquement à la clôture du dossier.' })
+    const totals = invoiceTotalsOf(db, inv.id)
     const client = e.client_id ? (db.prepare('SELECT first_name, last_name, company, email, phone FROM clients WHERE id = ?').get(e.client_id) as { first_name: string; last_name: string; company: string | null; email: string | null; phone: string | null }) : null
     res.json({
-      issued: Boolean(inv),
-      number: inv?.number ?? null,
-      issuedOn: inv?.issued_on ?? null,
+      id: inv.id,
+      number: inv.number,
+      issuedOn: inv.issued_on,
+      sentAt: inv.sent_at,
       event: { id: e.id, reference: e.reference, title: titleOf(db, e), eventDate: e.event_date, location: e.location, guestCount: e.guest_count },
       customer: client ? { name: `${client.first_name} ${client.last_name}`, company: client.company, email: client.email, phone: client.phone } : null,
       ...totalsView(totals),
-      report: reportOf(e.id),
+      reportReceived: reportReceived(e.id),
     })
   })
 
-  // « Marquer comme facturé » : numéro attribué par le serveur, lignes figées, historique écrit dans la même transaction.
-  r.post('/event/:eventId/issue', (req, res) => {
-    const e = getEvent(db, req.params.eventId)
-    if (!e || e.status !== 'cloture') return void res.status(409).json({ error: 'Seul un dossier clôturé peut être facturé.' })
-    const inv = issueInvoice(db, e, req.user!.id)
-    if (!inv) return void res.status(409).json({ error: 'Ce dossier est déjà facturé.' })
-    res.status(201).json({ id: inv.id, number: inv.number, issuedOn: inv.issued_on })
+  // La facturation indique que la facture est transmise au client : le dossier quitte « à facturer ».
+  r.post('/event/:eventId/sent', (req, res) => {
+    const inv = db.prepare('SELECT * FROM invoices WHERE event_id = ?').get(req.params.eventId) as InvoiceRow | undefined
+    if (!inv) return void res.status(404).json({ error: 'Facture introuvable : elle est générée à la clôture du dossier.' })
+    if (inv.sent_at) return void res.status(409).json({ error: 'Cette facture est déjà transmise.' })
+    db.transaction(() => {
+      db.prepare('UPDATE invoices SET sent_at = ? WHERE id = ?').run(nowIso(), inv.id)
+      audit(db, 'invoices', inv.id, inv.event_id, 'facturation', `générée : ${inv.number}`, 'transmise au client', req.user!.id)
+    })()
+    res.json({ number: inv.number })
   })
 
   // ----- TVA par catégorie (configurable) -----

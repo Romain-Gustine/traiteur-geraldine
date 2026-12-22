@@ -101,14 +101,15 @@ describe('US3 : validation par les RH', () => {
     expect(blocked.body.conflicts[0].kind).toBe('absence')
   })
 
-  it('valider une absence par-dessus une affectation existante prévient les RH', async () => {
+  it('6.2 : valider un congé retire la personne de ses événements et prévient les RH', async () => {
     const ev = await createOrderedEvent(t, '2028-12-04', { guests: 20 })
     const email = 'serveur5@demo.example.com'
     await t.call('POST', `/api/assignments/events/${ev}`, { userId: userId(email) }, rh)
     const abs = await ask(await t.loginAs(email), { startDate: '2028-12-04', endDate: '2028-12-04' })
     const r = await t.call('POST', `/api/absences/${abs.body.id}/validate`, {}, rh)
     expect(r.body.warnings).toHaveLength(1)
-    expect(r.body.warnings[0]).toContain('déjà affecté')
+    expect(r.body.warnings[0]).toContain('retiré')
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM assignments WHERE event_id = ? AND user_id = ?').get(ev, userId(email))).toEqual({ n: 0 })
   })
 
   it('les RH encodent une absence POUR LE COMPTE d’un employé : validée tout de suite ; le commercial ne le peut pas', async () => {

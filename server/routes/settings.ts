@@ -4,7 +4,7 @@ import { requireRole } from '../auth.ts'
 import type { Db } from '../db.ts'
 import { loadSettings, saveSettings } from '../settings.ts'
 
-// 6.4 : écran de réglages réservé au CEO (délais, seuils, règles de calcul, délégation).
+// 6.3 et 6.7 : délais réglables, réservés au CEO.
 export function settingsRoutes(db: Db) {
   const r = Router()
   r.use(requireRole('admin_ceo'))

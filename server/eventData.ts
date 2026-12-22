@@ -21,6 +21,10 @@ export type EventRow = {
   notes: string | null
   onsite_contact: string | null
   archived_at: string | null
+  follow_up_on: string | null
+  departed_at: string | null
+  departed_by: string | null
+  departure_note: string | null
   updated_at: string
 }
 
@@ -46,19 +50,21 @@ export type AssignmentView = {
   vehicleName: string | null
   plate: string | null
   forcedReason: string | null
+  startTime: string | null // heures encodées par les RH pour cette personne (vides = heures proposées)
+  endTime: string | null
 }
 
 export function assignmentsOf(db: Db, eventId: string): AssignmentView[] {
   const rows = db
     .prepare(
-      `SELECT a.id, a.user_id, a.role_on_event, a.vehicle_id, a.forced_reason, u.first_name, u.last_name, u.field_subtype, v.name AS vehicle_name, v.plate
+      `SELECT a.id, a.user_id, a.role_on_event, a.vehicle_id, a.forced_reason, a.start_time, a.end_time, u.first_name, u.last_name, u.field_subtype, v.name AS vehicle_name, v.plate
        FROM assignments a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN vehicles v ON v.id = a.vehicle_id
        WHERE a.event_id = ? ORDER BY a.role_on_event IS NULL, a.role_on_event, u.last_name, v.name`,
     )
-    .all(eventId) as { id: string; user_id: string | null; role_on_event: AssignRole | null; vehicle_id: string | null; forced_reason: string | null; first_name: string | null; last_name: string | null; field_subtype: string | null; vehicle_name: string | null; plate: string | null }[]
+    .all(eventId) as { id: string; user_id: string | null; role_on_event: AssignRole | null; vehicle_id: string | null; forced_reason: string | null; start_time: string | null; end_time: string | null; first_name: string | null; last_name: string | null; field_subtype: string | null; vehicle_name: string | null; plate: string | null }[]
   return rows.map((r) => ({
     id: r.id, userId: r.user_id, name: r.first_name ? `${r.first_name} ${r.last_name}` : null, role: r.role_on_event, fieldSubtype: r.field_subtype,
-    vehicleId: r.vehicle_id, vehicleName: r.vehicle_name, plate: r.plate, forcedReason: r.forced_reason,
+    vehicleId: r.vehicle_id, vehicleName: r.vehicle_name, plate: r.plate, forcedReason: r.forced_reason, startTime: r.start_time, endTime: r.end_time,
   }))
 }
 
@@ -75,6 +81,6 @@ export function menuOf(db: Db, eventId: string): { label: string; quantity: numb
     .all(eventId) as { label: string; quantity: number; unit: string }[]
 }
 
-// US8 : dossiers clôturés pas encore facturés.
+// US8 et 6.3 : la facture est générée à la clôture ; « à facturer » = pas encore transmise au client.
 export const toInvoiceCount = (db: Db): number =>
-  (db.prepare("SELECT COUNT(*) AS n FROM events e WHERE e.status = 'cloture' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.event_id = e.id)").get() as { n: number }).n
+  (db.prepare('SELECT COUNT(*) AS n FROM invoices WHERE sent_at IS NULL').get() as { n: number }).n

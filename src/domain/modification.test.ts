@@ -1,24 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { daysBeforeEvent, describeFieldChanges, describeLineChange, describeItemChange, describeNeedChanges, explainMode, isSmallChange, modificationMode, needsCeoAlert, NO_CHANGE, sizeOf, textsFor } from './modification'
-import { DEFAULT_SETTINGS } from './settings'
+import { DEFAULT_DEADLINE_HOURS, describeFieldChanges, describeItemChange, describeLineChange, describeNeedChanges, explainMode, hoursBeforeEvent, modificationMode, textsFor } from './modification'
 
 describe('US6 : date limite et qui applique', () => {
-  it('compte les jours avant l’événement', () => {
-    expect(daysBeforeEvent('2026-11-14', '2026-11-07')).toBe(7)
-    expect(daysBeforeEvent('2026-11-14', '2026-11-14')).toBe(0)
+  it('compte les heures avant l’événement, à la minute près', () => {
+    expect(hoursBeforeEvent('2026-11-14', '12:00', '2026-11-13T12:00')).toBe(24)
+    expect(hoursBeforeEvent('2026-11-14', '12:00', '2026-11-13T12:01')).toBe(23)
+    expect(hoursBeforeEvent('2026-11-14', '12:00', '2026-11-14T13:00')).toBe(-1)
   })
-  it('le commercial applique directement jusqu’à J-7 inclus, puis ses modifications deviennent des demandes', () => {
-    expect(modificationMode('commercial', 7, 7)).toBe('direct')
-    expect(modificationMode('commercial', 6, 7)).toBe('demande')
-    expect(modificationMode('commercial', 0, 7)).toBe('demande')
+  it('6.3 : le commercial applique jusqu’à 24 h avant, puis ses modifications deviennent des demandes (jamais un refus)', () => {
+    expect(DEFAULT_DEADLINE_HOURS).toBe(24)
+    expect(modificationMode('commercial', 24)).toBe('direct')
+    expect(modificationMode('commercial', 23)).toBe('demande')
+    expect(modificationMode('commercial', -2)).toBe('demande')
   })
   it('l’administrateur applique toujours directement ; les autres rôles ne modifient pas', () => {
-    expect(modificationMode('admin_ceo', 1, 7)).toBe('direct')
-    expect(modificationMode('rh_logistique', 30, 7)).toBe('refuse')
-    expect(modificationMode('responsable_cuisine', 30, 7)).toBe('refuse')
+    expect(modificationMode('admin_ceo', 1)).toBe('direct')
+    for (const r of ['rh_logistique', 'responsable_cuisine', 'responsable_evenementiel']) expect(modificationMode(r, 300)).toBe('refuse')
   })
-  it('la date limite est un paramètre', () => {
-    expect(modificationMode('commercial', 10, 14)).toBe('demande')
+  it('le délai est réglable ; un prix sous le minimum demande toujours l’accord du CEO', () => {
+    expect(modificationMode('commercial', 40, 48)).toBe('demande')
+    expect(modificationMode('commercial', 300, 24, true)).toBe('demande')
+    expect(modificationMode('admin_ceo', 300, 24, true)).toBe('direct')
+  })
+  it('l’écran explique ce qui va se passer', () => {
+    expect(explainMode('demande', 20, 24)).toContain('demande d’accord au CEO')
+    expect(explainMode('direct', 72, 24)).toBe('L’événement a lieu dans 3 jours : la modification s’applique tout de suite.')
   })
 })
 
@@ -49,38 +55,20 @@ describe('US6 : description des changements (ancienne et nouvelle valeur)', () =
   })
 })
 
-describe('6.4 : petites modifications, seuils et délégation', () => {
-  const s = { ...DEFAULT_SETTINGS }
-  it('une petite modification s’applique même hors délai ; une grande demande un accord', () => {
-    expect(modificationMode('commercial', 1, s, { ...NO_CHANGE, guestDelta: 5 })).toBe('direct')
-    expect(modificationMode('commercial', 1, s, { ...NO_CHANGE, guestDelta: 6 })).toBe('demande')
-    expect(modificationMode('commercial', 1, s, { ...NO_CHANGE, materialDelta: 15 })).toBe('direct')
-    expect(modificationMode('commercial', 1, s, { ...NO_CHANGE, materialDelta: 16 })).toBe('demande')
-    expect(modificationMode('commercial', 1, s, { ...NO_CHANGE, heavy: true })).toBe('demande')
-  })
-  it('changer un téléphone ne relance rien', () => {
-    expect(isSmallChange(sizeOf({ guestCount: 50 }, { fields: { onsiteContact: 'Nouveau — 0470 55 55 55' } }))).toBe(true)
+describe('Qui est prévenu', () => {
+  it('changer un téléphone ne concerne que le terrain', () => {
     const c = describeFieldChanges({ guestCount: 50, startTime: null, endTime: null, location: null, onsiteContact: 'Ancien' }, { onsiteContact: 'Nouveau' })
     expect(textsFor(c, 'rh', 'cuisine', 'logistique')).toEqual([])
     expect(textsFor(c, 'terrain')).toEqual(['Contact sur place : Ancien → Nouveau'])
   })
-  it('un prix sous le minimum reste une décision du CEO, même si le commercial a la délégation', () => {
-    const delegated = { ...s, change_approver_role: 'commercial' as const }
-    expect(modificationMode('commercial', 1, delegated, { ...NO_CHANGE, heavy: true })).toBe('direct')
-    expect(modificationMode('commercial', 30, delegated, { ...NO_CHANGE, priceIssue: true })).toBe('demande')
-  })
-  it('au-dessus du seuil de matériel, le CEO est alerté', () => {
-    expect(needsCeoAlert({ ...NO_CHANGE, materialDelta: 15 })).toBe(false)
-    expect(needsCeoAlert({ ...NO_CHANGE, materialDelta: 16 })).toBe(true)
-  })
-  it('messages explicites', () => {
-    expect(describeItemChange('Chaises', 50, 60)!.text).toBe('10 chaises en plus : charger 60 et non 50')
-    expect(describeItemChange('Chaises', 60, 50)!.text).toBe('10 chaises en moins : charger 50 et non 60')
+  it('le matériel concerne la logistique seulement', () => {
+    const c = describeItemChange('Chaises', 50, 60)!
+    expect(c.text).toBe('Chaises : 50 → 60')
+    expect(textsFor([c], 'cuisine', 'rh', 'terrain')).toEqual([])
     expect(describeItemChange('Chaises', 60, 60)).toBeNull()
-    expect(explainMode('demande', 'commercial', 2, s)).toContain('demande d’accord')
   })
   it('les RH ne sont prévenues que si le nombre de personnes nécessaires change', () => {
-    const n = { serveur: 2, cuisinier: 2, chauffeur: 1, vehicule: 1 }
+    const n = { serveur: 2, chauffeur: 1, vehicule: 1 }
     expect(describeNeedChanges(n, n)).toEqual([])
     const c = describeNeedChanges(n, { ...n, serveur: 3 })
     expect(textsFor(c, 'rh')).toEqual(['Besoin en serveurs : 2 → 3'])

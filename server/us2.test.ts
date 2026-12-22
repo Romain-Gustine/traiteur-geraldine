@@ -9,6 +9,7 @@ let admin: string
 let thomas: string
 let commercial: string
 let billing: string
+let lead: string
 beforeAll(async () => {
   t = await startTestApi()
   rh = await t.loginAs(t.emailOf('rh_logistique'))
@@ -16,6 +17,7 @@ beforeAll(async () => {
   thomas = await t.loginAs(t.emailOf('maitre_hotel'))
   commercial = await t.loginAs(t.emailOf('commercial'))
   billing = await t.loginAs(t.emailOf('facturation'))
+  lead = await t.loginAs(t.emailOf('responsable_evenementiel'))
 })
 afterAll(() => t.close())
 
@@ -30,7 +32,7 @@ async function myEvent(started: boolean) {
   if (started) expect((await t.call('POST', `/api/sheets/${id}/start`, {}, thomas)).status).toBe(200)
   return id
 }
-const draft = { course: 'Service sans accroc.', incidents: 'Un verre cassé.', clientRemarks: 'Très satisfait.', gaps: '12 convives au lieu de 10.' }
+const draft = { course: 'Service sans accroc.', clientRemarks: 'Très satisfait.', gaps: '12 convives au lieu de 10.' }
 
 describe('US2 : création du rapport', () => {
   it('impossible tant que l’événement est seulement Commandé', async () => {
@@ -46,7 +48,7 @@ describe('US2 : création du rapport', () => {
     expect((await t.call('GET', `/api/reports/event/${id}`, undefined, thomas)).body.canWrite).toBe(true)
     const saved = await t.call('PUT', `/api/reports/event/${id}`, { course: 'Début du service.' }, thomas)
     expect(saved.status).toBe(200)
-    expect(saved.body.report).toMatchObject({ status: 'brouillon', course: 'Début du service.', incidents: '' })
+    expect(saved.body.report).toMatchObject({ status: 'brouillon', course: 'Début du service.', gaps: '' })
     const updated = await t.call('PUT', `/api/reports/event/${id}`, draft, thomas)
     expect(updated.body.report).toMatchObject({ status: 'brouillon', course: draft.course, gaps: draft.gaps })
     expect(t.db.prepare('SELECT COUNT(*) AS n FROM event_reports WHERE event_id = ?').get(id)).toEqual({ n: 1 }) // un seul rapport par événement
@@ -64,7 +66,7 @@ describe('US2 : création du rapport', () => {
   it('l’envoi exige le déroulement ; un brouillon est requis ; un rapport envoyé ne se modifie plus', async () => {
     const id = await myEvent(true)
     expect((await t.call('POST', `/api/reports/event/${id}/send`, {}, thomas)).status).toBe(409) // pas de brouillon
-    await t.call('PUT', `/api/reports/event/${id}`, { incidents: 'Rien à signaler' }, thomas)
+    await t.call('PUT', `/api/reports/event/${id}`, { gaps: 'Rien à signaler' }, thomas)
     const noCourse = await t.call('POST', `/api/reports/event/${id}/send`, {}, thomas)
     expect(noCourse.status).toBe(422)
     expect(noCourse.body.error).toContain('déroulement')
@@ -92,34 +94,79 @@ describe('US2 : qui peut rédiger, qui peut lire', () => {
     }
   })
 
-  it('le brouillon reste privé ; une fois envoyé, il est lisible par commercial, RH, admin et facturation, qui sont notifiés', async () => {
+  it('le brouillon reste privé ; envoyé, il est lu par le CEO et le responsable événementiel, qui sont prévenus', async () => {
     const id = await myEvent(true)
     await t.call('PUT', `/api/reports/event/${id}`, draft, thomas)
-    for (const cookie of [commercial, rh, admin, billing]) expect((await t.call('GET', `/api/reports/event/${id}`, undefined, cookie)).body.report).toBeNull() // brouillon invisible
-    const before = (await t.call('GET', '/api/notifications', undefined, billing)).body.unread
+    for (const cookie of [admin, lead]) expect((await t.call('GET', `/api/reports/event/${id}`, undefined, cookie)).body.report).toBeNull() // brouillon invisible
+    expect((await t.call('GET', `/api/reports/event/${id}`, undefined, billing)).body).toEqual({ received: false })
     await t.call('POST', `/api/reports/event/${id}/send`, {}, thomas)
-    for (const cookie of [commercial, rh, admin, billing]) {
+    for (const cookie of [admin, lead]) {
       const r = await t.call('GET', `/api/reports/event/${id}`, undefined, cookie)
-      expect(r.status).toBe(200)
-      expect(r.body.report).toMatchObject({ status: 'envoye', course: draft.course, incidents: draft.incidents, clientRemarks: draft.clientRemarks, gaps: draft.gaps, author: 'Thomas Peeters' })
+      expect(r.body.report).toMatchObject({ status: 'envoye', course: draft.course, clientRemarks: draft.clientRemarks, gaps: draft.gaps, author: 'Thomas Peeters' })
       expect(r.body.canWrite).toBe(false)
     }
-    expect((await t.call('GET', '/api/notifications', undefined, billing)).body.unread).toBe(before + 1)
-    for (const email of [t.emailOf('commercial'), t.emailOf('admin_ceo'), t.emailOf('rh_logistique')]) {
-      expect(t.db.prepare("SELECT COUNT(*) AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? AND n.kind = 'rapport' AND n.event_id = ?").get(email, id)).toEqual({ n: 1 })
+    // La facturation sait seulement que le rapport est reçu ; le commercial et les RH n'en reçoivent rien.
+    expect((await t.call('GET', `/api/reports/event/${id}`, undefined, billing)).body).toEqual({ received: true })
+    for (const cookie of [commercial, rh]) {
+      const r = await t.call('GET', `/api/reports/event/${id}`, undefined, cookie)
+      expect(r.status).toBe(403)
+      expect(r.raw).not.toContain('sans accroc')
     }
-    expect(t.db.prepare("SELECT COUNT(*) AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.role IN ('responsable_cuisine','employe_terrain') AND n.kind = 'rapport'").get()).toEqual({ n: 0 })
+    const told = (t.db.prepare("SELECT DISTINCT u.role FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.kind = 'rapport' AND n.event_id = ? ORDER BY 1").all(id) as { role: string }[]).map((x) => x.role)
+    expect(told).toEqual(['admin_ceo', 'responsable_evenementiel'])
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.role IN ('commercial','responsable_cuisine') AND n.kind LIKE 'rapport%'").get()).toEqual({ n: 0 })
   })
 
-  it('liste des rapports envoyés pour le bureau', async () => {
-    const r = await t.call('GET', '/api/reports', undefined, commercial)
-    expect(r.status).toBe(200)
-    expect(r.body.length).toBeGreaterThanOrEqual(3) // rapports de démonstration des événements clôturés
-    expect(r.body.every((x: any) => x.status === 'envoye')).toBe(true)
-    expect(r.body.some((x: any) => x.hasIncidents)).toBe(true)
+  it('un incident de livraison arrive aussi chez les RH, sans le rapport ; un incident « client » ne leur arrive pas', async () => {
+    const id = await myEvent(true)
+    const path = `/api/reports/event/${id}/incidents`
+    expect((await t.call('POST', path, { kind: 'bidon', text: 'x' }, thomas)).status).toBe(422)
+    expect((await t.call('POST', path, { kind: 'client', text: '  ' }, thomas)).status).toBe(422)
+    expect((await t.call('POST', path, { kind: 'client', text: 'Client mécontent du vin' }, lead)).status).toBe(201)
+    expect((await t.call('GET', `/api/reports/event/${id}`, undefined, rh)).status).toBe(403)
+    expect((await t.call('POST', path, { kind: 'livraison', text: 'Camion bloqué' }, thomas)).status).toBe(201)
+    const seen = await t.call('GET', `/api/reports/event/${id}`, undefined, rh)
+    expect(Object.keys(seen.body)).toEqual(['incidents'])
+    expect(seen.body.incidents.map((i: any) => i.text)).toEqual(['Camion bloqué'])
+    for (const cookie of [commercial, rh, billing]) expect((await t.call('POST', path, { kind: 'autre', text: 'x' }, cookie)).status).toBe(403)
   })
 
-  it.each(ALL_ROLES.filter(([role]) => !['maitre_hotel', 'commercial', 'rh_logistique', 'admin_ceo', 'facturation'].includes(role)))('%s %s : 403', async (role, sub) => {
+  it('photos : type vérifié sur le contenu, taille et nombre limités, lecture réservée aux lecteurs du rapport', async () => {
+    const id = await myEvent(true)
+    const jpeg = (size = 64) => { const b = new Uint8Array(size); b.set([0xff, 0xd8, 0xff, 0xe0]); return b }
+    const post = (body: Uint8Array, cookie: string, type = 'image/jpeg') => t.upload(`/api/reports/event/${id}/photos`, body, type, cookie)
+    expect((await post(new TextEncoder().encode('<svg onload="alert(1)"/>'), thomas)).status).toBe(415) // le nom et le type annoncés ne comptent pas
+    expect((await post(jpeg(5 * 1024 * 1024 + 2), thomas)).status).toBe(413)
+    expect((await post(jpeg(), commercial)).status).toBe(403)
+    expect((await post(jpeg(), billing)).status).toBe(403)
+    const added = await post(jpeg(), thomas)
+    expect(added.status).toBe(201)
+    const photo = `/api/reports/photos/${added.body.photos[0].id}`
+    for (const cookie of [thomas, admin, lead]) expect((await t.call('GET', photo, undefined, cookie)).status).toBe(200)
+    for (const cookie of [commercial, rh, billing, await t.loginAs('maitrehotel2@demo.example.com')]) expect((await t.call('GET', photo, undefined, cookie)).status).toBe(403)
+    expect((await t.call('GET', photo)).status).toBe(401)
+    for (let i = 1; i < 6; i++) expect((await post(jpeg(), thomas)).status).toBe(201)
+    expect((await post(jpeg(), thomas)).status).toBe(409) // six au maximum
+    expect((await t.call('DELETE', photo, undefined, thomas)).status).toBe(200)
+    expect((await t.call('GET', photo, undefined, admin)).status).toBe(404)
+  })
+
+  it('listes : tout pour le CEO et le responsable événementiel, les siens pour le maître d’hôtel, les seuls incidents pour les RH', async () => {
+    const all = (await t.call('GET', '/api/reports', undefined, lead)).body as any[]
+    expect(all.length).toBeGreaterThanOrEqual(3)
+    expect(all.some((x) => x.incidents.length > 0)).toBe(true)
+    const mine = (await t.call('GET', '/api/reports', undefined, thomas)).body as any[]
+    expect(mine.length).toBeGreaterThan(0)
+    for (const r of mine) expect(t.db.prepare("SELECT 1 FROM assignments WHERE event_id = ? AND user_id = ? AND role_on_event = 'maitre_hotel'").get(r.eventId, userId(t.emailOf('maitre_hotel')))).toBeTruthy()
+    const hr = (await t.call('GET', '/api/reports', undefined, rh)).body as any[]
+    for (const r of hr) {
+      expect(r).toMatchObject({ report: null, photos: [] })
+      for (const i of r.incidents) expect(['livraison', 'materiel', 'personnel']).toContain(i.kind)
+    }
+    for (const cookie of [commercial, billing]) expect((await t.call('GET', '/api/reports', undefined, cookie)).status).toBe(403)
+  })
+
+  it.each(ALL_ROLES.filter(([role]) => !['maitre_hotel', 'rh_logistique', 'admin_ceo', 'facturation', 'responsable_evenementiel'].includes(role)))('%s %s : 403', async (role, sub) => {
     const cookie = await t.loginAs(t.emailOf(role, sub))
     const id = (t.db.prepare("SELECT id FROM events WHERE status = 'cloture' LIMIT 1").get() as { id: string }).id
     expect((await t.call('GET', '/api/reports', undefined, cookie)).status).toBe(403)
@@ -130,20 +177,21 @@ describe('US2 : qui peut rédiger, qui peut lire', () => {
     expect((await t.call('GET', '/api/reports', undefined, cookie)).status).toBe(403)
   })
   it('aucune donnée financière dans les rapports', async () => {
-    const r = await t.call('GET', '/api/reports', undefined, billing)
+    const r = await t.call('GET', '/api/reports', undefined, admin)
     expect(r.raw).not.toMatch(/price|prix|€|montant|total/i)
   })
 })
 
-describe('US2 : rapport consultable depuis la facture avant l’émission (US8)', () => {
-  it('la facture d’un dossier clôturé contient le rapport envoyé, ou null', async () => {
-    const withReport = (t.db.prepare("SELECT e.id FROM events e JOIN event_reports r ON r.event_id = e.id WHERE e.status = 'cloture' AND r.status = 'envoye' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.event_id = e.id) LIMIT 1").get() as { id: string }).id
-    const inv = (await t.call('GET', `/api/invoices/event/${withReport}`, undefined, billing)).body
-    expect(inv.report).toMatchObject({ course: expect.any(String), author: expect.any(String) })
+describe('6.5 : la facture ne contient que « rapport reçu »', () => {
+  it('jamais le contenu du rapport', async () => {
     const id = await myEvent(true)
-    await t.call('POST', `/api/sheets/${id}/close`, {}, thomas)
-    expect((await t.call('GET', `/api/invoices/event/${id}`, undefined, billing)).body.report).toBeNull() // pas de rapport envoyé : aucun brouillon n'est exposé
     await t.call('PUT', `/api/reports/event/${id}`, draft, thomas)
-    expect((await t.call('GET', `/api/invoices/event/${id}`, undefined, billing)).body.report).toBeNull()
+    await t.call('POST', `/api/sheets/${id}/close`, {}, thomas)
+    const before = await t.call('GET', `/api/invoices/event/${id}`, undefined, billing)
+    expect(before.body.reportReceived).toBe(false)
+    await t.call('POST', `/api/reports/event/${id}/send`, {}, thomas)
+    const after = await t.call('GET', `/api/invoices/event/${id}`, undefined, billing)
+    expect(after.body.reportReceived).toBe(true)
+    expect(after.raw).not.toContain('sans accroc')
   })
 })

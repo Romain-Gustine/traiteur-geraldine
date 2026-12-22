@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canWriteReport, checkReportFields, checkReportSendable } from './reports'
+import { canWriteReport, checkReportFields, checkReportSendable, detectPhotoType, reportAccess } from './reports'
 
 const base = { role: 'maitre_hotel', assignedAsMaitreHotel: true, eventStatus: 'en_cours', reportStatus: null } as const
 
@@ -24,12 +24,27 @@ describe('US2 : qui rédige et quand', () => {
 
 describe('US2 : envoi et contenu', () => {
   it('l’envoi exige au moins le déroulement', () => {
-    expect(checkReportSendable({ course: '  ', incidents: 'Un verre cassé' })).toMatchObject({ ok: false })
+    expect(checkReportSendable({ course: '  ', gaps: 'Un verre cassé' })).toMatchObject({ ok: false })
     expect(checkReportSendable({ course: 'Tout s’est bien passé.' })).toEqual({ ok: true })
   })
   it('limite la taille de chaque champ', () => {
     expect(checkReportFields({ course: 'x'.repeat(4001) })).toMatchObject({ ok: false })
     expect(checkReportFields({ course: 12 })).toMatchObject({ ok: false })
     expect(checkReportFields({ course: 'ok', gaps: null })).toEqual({ ok: true })
+  })
+})
+
+describe('6.5 : qui lit les rapports', () => {
+  it('le commercial, la cuisine et le terrain n’ont aucun accès', () => {
+    for (const r of ['commercial', 'responsable_cuisine', 'employe_terrain'] as const) expect(reportAccess(r)).toBe('rien')
+  })
+  it('CEO et responsable événementiel : tout ; les autres : une partie seulement', () => {
+    expect([reportAccess('admin_ceo'), reportAccess('responsable_evenementiel')]).toEqual(['tout', 'tout'])
+    expect([reportAccess('maitre_hotel'), reportAccess('rh_logistique'), reportAccess('facturation')]).toEqual(['les_siens', 'incidents', 'recu'])
+  })
+  it('le type d’une photo se lit dans son contenu, pas dans son nom', () => {
+    expect(detectPhotoType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg')
+    expect(detectPhotoType(new TextEncoder().encode('<svg onload=alert(1)>'))).toBeNull()
+    expect(detectPhotoType(new Uint8Array())).toBeNull()
   })
 })

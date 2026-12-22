@@ -8,7 +8,7 @@ let t: TestApi
 beforeAll(async () => { t = await startTestApi() })
 afterAll(() => t.close())
 
-const FIELD = [['employe_terrain', 'chauffeur'], ['employe_terrain', 'cuisinier'], ['employe_terrain', 'serveur'], ['employe_terrain', 'flexi_job'], ['maitre_hotel', undefined]] as const
+const FIELD = [['employe_terrain', 'chauffeur'], ['employe_terrain', 'serveur'], ['employe_terrain', 'flexi_job'], ['maitre_hotel', undefined]] as const
 
 describe('US5 : contenu du planning', () => {
   it('le chauffeur voit son événement du jour avec adresse, horaire, rôle et véhicules', async () => {
@@ -41,9 +41,14 @@ describe('US5 : contenu du planning', () => {
     expect((await t.call('GET', '/api/planning?range=bidon', undefined, cookie)).body.range).toBe('today')
   })
 
-  it('seuls les chauffeurs reçoivent les véhicules', async () => {
+  it('6.1 : un cuisinier n’a aucun événement dans son planning (403)', async () => {
     const cuisinier = await t.loginAs(t.emailOf('employe_terrain', 'cuisinier'))
-    const r = (await t.call('GET', '/api/planning', undefined, cuisinier)).body
+    for (const p of ['/api/planning', '/api/planning?range=upcoming', '/api/planning/tour']) expect((await t.call('GET', p, undefined, cuisinier)).status, p).toBe(403)
+  })
+
+  it('seuls les chauffeurs reçoivent les véhicules', async () => {
+    const serveur = await t.loginAs(t.emailOf('employe_terrain', 'serveur'))
+    const r = (await t.call('GET', '/api/planning', undefined, serveur)).body
     for (const i of r.items) expect(i.vehicles).toEqual([])
   })
 })

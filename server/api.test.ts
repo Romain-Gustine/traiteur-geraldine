@@ -297,7 +297,7 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
   async function devisWithLine(price: number, hours = true) {
     n += 1
     const client = (await call('POST', '/api/clients', { lastName: 'Us4b', firstName: `Test${n}`, email: `us4b.${n}@example.com` }, commercial)).body
-    const e = (await call('POST', '/api/events', { clientId: client.id, eventDate: '2026-12-10', location: 'Rue Test 4', guestCount: 40, serviceType: 'buffet_chaud', ...(hours ? { startTime: '12:00', endTime: '16:00' } : {}) }, commercial)).body
+    const e = (await call('POST', '/api/events', { clientId: client.id, eventDate: `2027-${String(3 + Math.floor(n / 28)).padStart(2, '0')}-${String(1 + (n % 28)).padStart(2, '0')}`, location: 'Rue Test 4', guestCount: 40, serviceType: 'buffet_chaud', ...(hours ? { startTime: '12:00', endTime: '16:00' } : {}) }, commercial)).body
     await call('POST', `/api/events/${e.id}/status`, { status: 'devis' }, commercial)
     const product = (await call('GET', '/api/pricing', undefined, admin)).body.find((p: any) => p.name === 'Buffet chaud du terroir')
     const line = (await call('POST', `/api/events/${e.id}/lines`, { productId: product.id, quantity: 40, unitPrice: price }, commercial)).body
@@ -340,10 +340,11 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
 
   it('le commercial demande une dérogation : la ligne passe « demandée », visible de l’admin, mais la validation reste bloquée', async () => {
     const { eventId, lineId } = await devisWithLine(20)
-    const req = await call('POST', `/api/events/lines/${lineId}/override-request`, {}, commercial)
+    expect((await call('POST', `/api/events/lines/${lineId}/override-request`, { kind: 'cadeau' }, commercial)).status).toBe(422) // motif obligatoire (6.3)
+    const req = await call('POST', `/api/events/lines/${lineId}/override-request`, { kind: 'cadeau', reason: 'Cadeau pour dix ans de fidélité' }, commercial)
     expect(req.status).toBe(201)
     expect(req.body).toMatchObject({ priceStatus: 'requested', override: { status: 'demandee', requestedBy: 'Sophie Renard' } })
-    expect((await call('POST', `/api/events/lines/${lineId}/override-request`, {}, commercial)).status).toBe(409) // déjà demandée
+    expect((await call('POST', `/api/events/lines/${lineId}/override-request`, { kind: 'cadeau', reason: 'Encore' }, commercial)).status).toBe(409) // déjà demandée
     const seenByAdmin = (await call('GET', `/api/events/${eventId}/lines`, undefined, admin)).body[0]
     expect(seenByAdmin.priceStatus).toBe('requested')
     expect((await call('POST', `/api/events/${eventId}/validate`, {}, commercial)).status).toBe(422)
@@ -359,7 +360,7 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
 
   it('l’admin accorde une dérogation tracée (qui, quand, motif, prix, minimum) et la validation passe', async () => {
     const { eventId, lineId } = await devisWithLine(20)
-    await call('POST', `/api/events/lines/${lineId}/override-request`, {}, commercial)
+    await call('POST', `/api/events/lines/${lineId}/override-request`, { kind: 'client_particulier', reason: 'Gros volume' }, commercial)
     const r = await call('POST', `/api/events/lines/${lineId}/override`, { reason: 'Gros volume, client fidèle' }, admin)
     expect(r.status).toBe(200)
     expect(r.body.priceStatus).toBe('waived')
@@ -374,7 +375,7 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
   it('l’admin peut accorder sans demande préalable, mais pas pour une ligne conforme (409)', async () => {
     const ok = await devisWithLine(25)
     expect((await call('POST', `/api/events/lines/${ok.lineId}/override`, { reason: 'inutile' }, admin)).status).toBe(409)
-    expect((await call('POST', `/api/events/lines/${ok.lineId}/override-request`, {}, commercial)).status).toBe(409)
+    expect((await call('POST', `/api/events/lines/${ok.lineId}/override-request`, { kind: 'cadeau', reason: 'inutile' }, commercial)).status).toBe(409)
     const low = await devisWithLine(19)
     expect((await call('POST', `/api/events/lines/${low.lineId}/override`, { reason: 'Geste commercial' }, admin)).body.priceStatus).toBe('waived')
   })
@@ -398,12 +399,14 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
     expect((await call('GET', `/api/events/${eventId}/lines`, undefined, commercial)).body[0].priceStatus).toBe('waived')
   })
 
-  it('une hausse du prix minimum par la cuisine met aussitôt les lignes concernées sous le minimum', async () => {
+  it('6.3 : une hausse du prix minimum ne touche que les futurs devis, jamais une ligne déjà écrite', async () => {
     const { eventId } = await devisWithLine(23)
     const cuisine = await loginAs(emailOf('responsable_cuisine'))
     const product = (await call('GET', '/api/pricing', undefined, cuisine)).body.find((p: any) => p.name === 'Buffet chaud du terroir')
     await call('PUT', `/api/pricing/${product.id}`, { salePrice: 28, minPrice: 24 }, cuisine)
-    expect((await call('GET', `/api/events/${eventId}/lines`, undefined, commercial)).body[0]).toMatchObject({ priceStatus: 'below_min', minPrice: 24 })
+    expect((await call('GET', `/api/events/${eventId}/lines`, undefined, commercial)).body[0]).toMatchObject({ priceStatus: 'ok', minPrice: 22.5 })
+    const next = await devisWithLine(23)
+    expect((await call('GET', `/api/events/${next.eventId}/lines`, undefined, commercial)).body[0]).toMatchObject({ priceStatus: 'below_min', minPrice: 24 })
     await call('PUT', `/api/pricing/${product.id}`, { salePrice: 28, minPrice: 22.5 }, cuisine) // rétablit le minimum d'origine
   })
 
@@ -415,7 +418,7 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
     expect(r.body.blockers).toEqual([expect.objectContaining({ check: 'devis_vide', reason: 'Le devis ne contient aucune ligne' })])
   })
 
-  it('un changement de prix minimum ne rebloque jamais un dossier déjà Commandé, mais réévalue ceux au statut Devis', async () => {
+  it('un changement de prix minimum ne rebloque ni un dossier Commandé, ni un devis déjà écrit', async () => {
     const ordered = await devisWithLine(23)
     expect((await call('POST', `/api/events/${ordered.eventId}/validate`, {}, commercial)).status).toBe(200)
     const pending = await devisWithLine(23)
@@ -428,8 +431,8 @@ describe('US4B-2 / US4B-3 : dérogation et validation de la commande', () => {
       expect((await call('GET', `/api/events/${ordered.eventId}`, undefined, commercial)).body.status).toBe('commande')
       expect((await call('GET', `/api/events/${ordered.eventId}/checks`, undefined, commercial)).body).toMatchObject({ ok: true, blockers: [] })
       expect((await call('POST', `/api/events/${ordered.eventId}/validate`, {}, commercial)).status).toBe(409)
-      expect((await call('GET', `/api/events/${pending.eventId}/lines`, undefined, commercial)).body[0].priceStatus).toBe('below_min')
-      expect((await call('POST', `/api/events/${pending.eventId}/validate`, {}, commercial)).status).toBe(422)
+      expect((await call('GET', `/api/events/${pending.eventId}/lines`, undefined, commercial)).body[0].priceStatus).toBe('ok')
+      expect((await call('POST', `/api/events/${pending.eventId}/validate`, {}, commercial)).status).toBe(200)
     } finally {
       await call('PUT', `/api/pricing/${product.id}`, { salePrice: 28, minPrice: 22.5 }, cuisine)
     }
@@ -468,10 +471,9 @@ describe('front local (proxy Vite)', () => {
 })
 
 describe('V2 : montants réservés au CEO', () => {
-  it.each(DEMO_ACCOUNTS.filter((a) => a.role !== 'admin_ceo').map((a) => [a.fieldSubtype ?? a.role, a.email]))('%s ne reçoit ni chiffre d’affaires, ni marge, ni réglages', async (_label, email) => {
+  it.each(DEMO_ACCOUNTS.filter((a) => a.role !== 'admin_ceo').map((a) => [a.fieldSubtype ?? a.role, a.email]))('%s ne reçoit ni chiffre d’affaires, ni dérogations, ni réglages', async (_label, email) => {
     const cookie = await loginAs(email)
-    const { id } = db.prepare('SELECT id FROM events LIMIT 1').get() as { id: string }
-    for (const path of ['/api/revenue', `/api/events/${id}/margin`, '/api/settings']) {
+    for (const path of ['/api/revenue', '/api/overrides', '/api/settings', '/api/dashboard']) {
       const r = await call('GET', path, undefined, cookie)
       expect(r.status, path).toBe(403)
       expect(Object.keys(r.body), path).toEqual(['error'])

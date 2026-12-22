@@ -5,20 +5,24 @@ import { formatDayMonth } from './format'
 import type { ResourceNeeds } from './feasibility'
 import type { FieldSubtype, Role } from './roles'
 
-export const ASSIGN_ROLES = ['serveur', 'cuisinier', 'chauffeur', 'maitre_hotel'] as const
+export const ASSIGN_ROLES = ['serveur', 'chauffeur', 'maitre_hotel'] as const // 6.1 : jamais « cuisinier », tout est produit à la cuisine centrale
 export type AssignRole = (typeof ASSIGN_ROLES)[number]
-export const ASSIGN_ROLE_LABELS: Record<AssignRole, string> = { serveur: 'Serveur', cuisinier: 'Cuisinier', chauffeur: 'Chauffeur', maitre_hotel: 'Maître d’hôtel' }
+export const ASSIGN_ROLE_LABELS: Record<AssignRole, string> = { serveur: 'Serveur', chauffeur: 'Chauffeur', maitre_hotel: 'Maître d’hôtel' }
 
-// US7-4 : qui peut être affecté à quel poste. Un flexi-job peut remplir les trois postes de terrain.
-export function eligibleRoles(user: { role: Role; fieldSubtype: FieldSubtype | null }): AssignRole[] {
+// US7-4 et 6.2 : qui peut être affecté à quel poste. Un flexi-job peut être serveur ou chauffeur, et maître d'hôtel s'il y est
+// habitué (`canLead`). Un cuisinier n'a AUCUN poste sur un événement (6.1).
+export function eligibleRoles(user: { role: Role; fieldSubtype: FieldSubtype | null; canLead?: boolean }): AssignRole[] {
   if (user.role === 'maitre_hotel') return ['maitre_hotel']
   if (user.role !== 'employe_terrain') return []
-  if (user.fieldSubtype === 'flexi_job') return ['serveur', 'cuisinier', 'chauffeur']
-  return user.fieldSubtype ? [user.fieldSubtype as AssignRole] : []
+  if (user.fieldSubtype === 'flexi_job') return user.canLead ? ['serveur', 'chauffeur', 'maitre_hotel'] : ['serveur', 'chauffeur']
+  return user.fieldSubtype === 'serveur' || user.fieldSubtype === 'chauffeur' ? [user.fieldSubtype] : []
 }
 
 export type ConflictKind = 'deja_affecte' | 'absence' | 'non_disponible'
 export type Conflict = { kind: ConflictKind; message: string }
+
+// 6.2 : une personne en congé validé n'est JAMAIS affectée, même par le CEO. Les autres conflits restent forçables par le CEO.
+export const isFirmConflict = (c: Conflict): boolean => c.kind === 'absence'
 
 export type OtherBooking = { reference: string; slot: Interval; label: string }
 export type AbsenceRange = { startDate: string; endDate: string; type: string }
@@ -39,7 +43,7 @@ export function findConflicts(p: {
 }): Conflict[] {
   const out: Conflict[] = []
   for (const o of p.others) {
-    if (intervalsOverlap(p.slot, o.slot)) out.push({ kind: 'deja_affecte', message: `Déjà affecté à ${o.label} (${o.reference}) sur un créneau qui chevauche` })
+    if (intervalsOverlap(p.slot, o.slot)) out.push({ kind: 'deja_affecte', message: `Déjà pris : ${o.label}${o.reference ? ` (${o.reference})` : ''} sur un créneau qui chevauche` })
   }
   for (const a of p.absences ?? []) {
     if (absenceCoversInterval(a, p.slot)) out.push({ kind: 'absence', message: `Absent (${ABSENCE_LABELS[a.type] ?? 'absence'} validé ${range(a)})` })
@@ -50,13 +54,13 @@ export function findConflicts(p: {
   return out
 }
 
-export type CoverageLine = { kind: 'serveur' | 'cuisinier' | 'chauffeur' | 'vehicule'; label: string; assigned: number; required: number; complete: boolean }
-const COVERAGE_LABELS = { serveur: 'Serveurs', cuisinier: 'Cuisiniers', chauffeur: 'Chauffeurs', vehicule: 'Véhicules' } as const
+export type CoverageLine = { kind: 'serveur' | 'chauffeur' | 'vehicule'; label: string; assigned: number; required: number; complete: boolean }
+const COVERAGE_LABELS = { serveur: 'Serveurs', chauffeur: 'Chauffeurs', vehicule: 'Véhicules' } as const
 
 // US7-5 : couverture du besoin (« Serveurs : 3 / 5 »). Alimente US10.
 export function coverageOf(needs: ResourceNeeds, assigned: readonly { role: AssignRole | null; vehicle: boolean }[]): CoverageLine[] {
   const count = (kind: CoverageLine['kind']) => assigned.filter((a) => (kind === 'vehicule' ? a.vehicle : a.role === kind)).length
-  return (['serveur', 'cuisinier', 'chauffeur', 'vehicule'] as const).map((kind) => {
+  return (['serveur', 'chauffeur', 'vehicule'] as const).map((kind) => {
     const n = count(kind)
     return { kind, label: COVERAGE_LABELS[kind], assigned: n, required: needs[kind], complete: n >= needs[kind] }
   })
@@ -66,6 +70,6 @@ export const coverageText = (c: CoverageLine): string => `${c.label} : ${c.assig
 export const isFullyCovered = (lines: readonly CoverageLine[]): boolean => lines.every((l) => l.complete)
 
 // Ce qui manque, en toutes lettres : « 1 serveur, 2 chauffeurs » ('' si tout est couvert).
-const ONE = { serveur: 'serveur', cuisinier: 'cuisinier', chauffeur: 'chauffeur', vehicule: 'véhicule' } as const
+const ONE = { serveur: 'serveur', chauffeur: 'chauffeur', vehicule: 'véhicule' } as const
 export const missingText = (lines: readonly CoverageLine[]): string =>
   lines.filter((l) => !l.complete).map((l) => `${l.required - l.assigned} ${ONE[l.kind]}${l.required - l.assigned > 1 ? 's' : ''}`).join(', ')

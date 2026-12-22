@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { coverageOf } from './assignments'
 import { incompleteLevel, staffIndicator, stockIndicator, vehicleIndicator, weekKpis } from './indicators'
 
-const needs = { serveur: 5, cuisinier: 2, chauffeur: 1, vehicule: 1 }
+const needs = { serveur: 5, chauffeur: 1, vehicule: 1 }
 const full = coverageOf(needs, [
-  ...Array(5).fill({ role: 'serveur', vehicle: false }), ...Array(2).fill({ role: 'cuisinier', vehicle: false }), { role: 'chauffeur', vehicle: false }, { role: null, vehicle: true },
+  ...Array(5).fill({ role: 'serveur', vehicle: false }), { role: 'chauffeur', vehicle: false }, { role: null, vehicle: true },
 ])
-const partial = coverageOf(needs, [{ role: 'serveur', vehicle: false }, { role: 'serveur', vehicle: false }, { role: 'cuisinier', vehicle: false }])
+const partial = coverageOf(needs, [{ role: 'serveur', vehicle: false }, { role: 'serveur', vehicle: false }])
 
 describe('US10 : seuils personnel et véhicules', () => {
   it('vert quand le besoin est couvert, quel que soit le délai', () => {
@@ -29,11 +29,11 @@ describe('US10 : seuils personnel et véhicules', () => {
   it('la raison dit ce qui manque, en clair', () => {
     const s = staffIndicator(partial, 2)
     expect(s.level).toBe('orange')
-    expect(s.reason).toBe('Incomplet à J-2 — Serveurs : 2 / 5, Cuisiniers : 1 / 2, Chauffeurs : 0 / 1')
+    expect(s.reason).toBe('Incomplet à J-2 — Serveurs : 2 / 5, Chauffeurs : 0 / 1')
     expect(vehicleIndicator(partial, 0)).toMatchObject({ level: 'rouge', reason: 'Incomplet le jour J — Véhicules : 0 / 1' })
   })
   it('les véhicules ne comptent pas dans le personnel, ni l’inverse', () => {
-    const onlyVehicleMissing = coverageOf(needs, [...Array(5).fill({ role: 'serveur', vehicle: false }), ...Array(2).fill({ role: 'cuisinier', vehicle: false }), { role: 'chauffeur', vehicle: false }])
+    const onlyVehicleMissing = coverageOf(needs, [...Array(5).fill({ role: 'serveur', vehicle: false }), { role: 'chauffeur', vehicle: false }])
     expect(staffIndicator(onlyVehicleMissing, 1).level).toBe('vert')
     expect(vehicleIndicator(onlyVehicleMissing, 1).level).toBe('rouge')
   })

@@ -2,29 +2,28 @@
 // Les besoins en personnel sont PROPOSÉS par une règle explicite (hypothèse à valider avec le client), puis modifiables.
 
 import { formatDayMonth, formatQuantity } from './format'
+import type { KitchenCapacity } from './kitchen'
 
-export const RESOURCE_KINDS = ['serveur', 'cuisinier', 'chauffeur', 'vehicule'] as const
+export const RESOURCE_KINDS = ['serveur', 'chauffeur', 'vehicule'] as const // 6.1 : pas de cuisinier par événement
 export type ResourceKind = (typeof RESOURCE_KINDS)[number]
 export type StaffKind = Exclude<ResourceKind, 'vehicule'>
 
 export const RESOURCE_LABELS: Record<ResourceKind, { one: string; many: string; short: string }> = {
   serveur: { one: 'serveur', many: 'serveurs', short: 'Serveurs' },
-  cuisinier: { one: 'cuisinier', many: 'cuisiniers', short: 'Cuisiniers' },
   chauffeur: { one: 'chauffeur', many: 'chauffeurs', short: 'Chauffeurs' },
   vehicule: { one: 'véhicule', many: 'véhicules', short: 'Véhicules' },
 }
 
 export type ResourceNeeds = Record<ResourceKind, number>
 
-// US4A (hypothèse) : 1 serveur pour 25 personnes, 1 cuisinier pour 40, 1 chauffeur et 1 véhicule par tranche de 150.
-export const GUESTS_PER: ResourceNeeds = { serveur: 25, cuisinier: 40, chauffeur: 150, vehicule: 150 }
+// US4A (hypothèse) : 1 serveur pour 25 personnes, 1 chauffeur et 1 véhicule par tranche de 150.
+export const GUESTS_PER: ResourceNeeds = { serveur: 25, chauffeur: 150, vehicule: 150 }
 
 // US4A : proposition de besoins. Une livraison seule n'a pas besoin de serveurs (hypothèse).
-// `per` : nombre de personnes par ressource, réglable par le CEO.
-export function suggestNeeds(guestCount: number, serviceType: string | null = null, per: ResourceNeeds = GUESTS_PER): ResourceNeeds {
+export function suggestNeeds(guestCount: number, serviceType: string | null = null): ResourceNeeds {
   const guests = Math.max(1, Math.floor(guestCount))
-  const n = (k: ResourceKind) => Math.ceil(guests / per[k])
-  return { serveur: serviceType === 'livraison' ? 0 : n('serveur'), cuisinier: n('cuisinier'), chauffeur: n('chauffeur'), vehicule: n('vehicule') }
+  const n = (k: ResourceKind) => Math.ceil(guests / GUESTS_PER[k])
+  return { serveur: serviceType === 'livraison' ? 0 : n('serveur'), chauffeur: n('chauffeur'), vehicule: n('vehicule') }
 }
 
 export const sameNeeds = (a: ResourceNeeds, b: ResourceNeeds): boolean => RESOURCE_KINDS.every((k) => a[k] === b[k])
@@ -34,14 +33,15 @@ export type Supply = {
   staff: Record<StaffKind, number> // personnel permanent disponible, par type
   flexi: number // flexi-jobs disponibles : renfort pour n'importe quel type de personnel
   vehicles: number
+  kitchen?: KitchenCapacity // capacité de la cuisine centrale ce jour-là, toutes commandes confondues (6.1)
   items: Record<string, { name: string; unit: string; stock: number }>
 }
 
 // Ce que réclame un dossier (Commandé ou En cours, ou celui qu'on valide).
 export type Demand = { eventId: string; reference: string; needs: ResourceNeeds; items: Record<string, number> }
 
-export type Shortage = { resource: ResourceKind | 'article'; name: string; missing: number; available: number; required: number; message: string }
-export type ResourceLine = { resource: ResourceKind | 'article'; name: string; required: number; available: number }
+export type Shortage = { resource: ResourceKind | 'article' | 'cuisine'; name: string; missing: number; available: number; required: number; message: string }
+export type ResourceLine = { resource: ResourceKind | 'article' | 'cuisine'; name: string; required: number; available: number }
 export type FeasibilityLevel = 'vert' | 'orange' | 'rouge'
 export type FeasibilityReport = {
   level: FeasibilityLevel
@@ -75,7 +75,7 @@ export function checkFeasibility(date: string, demands: readonly Demand[], suppl
   let flexiUsed = 0
   let tight = false
 
-  for (const k of ['serveur', 'cuisinier', 'chauffeur'] as const) {
+  for (const k of ['serveur', 'chauffeur'] as const) {
     const required = total(k)
     const own = supply.staff[k]
     const deficit = Math.max(0, required - own)
@@ -97,6 +97,13 @@ export function checkFeasibility(date: string, demands: readonly Demand[], suppl
     shortages.push({ resource: 'vehicule', name: 'Véhicules', missing, available: supply.vehicles, required: vRequired, message: `Il manque ${plural(missing, 'vehicule')} le ${day} : ${supply.vehicles} disponible${supply.vehicles > 1 ? 's' : ''}, ${vRequired} requis${shared}` })
   } else if (vRequired > 0 && vRequired === supply.vehicles) tight = true
 
+  // 6.1 : la cuisine se raisonne par jour de production, jamais par événement.
+  const cook = supply.kitchen
+  if (cook && cook.cooksNeeded > 0) {
+    lines.push({ resource: 'cuisine', name: 'Cuisine centrale (cuisiniers ce jour-là)', required: cook.cooksNeeded, available: cook.cooksPresent })
+    if (cook.message) shortages.push({ resource: 'cuisine', name: 'Cuisine centrale', missing: cook.missing, available: cook.cooksPresent, required: cook.cooksNeeded, message: cook.message })
+  }
+
   const itemTotals = new Map<string, number>()
   for (const d of demands) for (const [id, q] of Object.entries(d.items)) itemTotals.set(id, (itemTotals.get(id) ?? 0) + q)
   for (const [id, required] of itemTotals) {
@@ -110,7 +117,7 @@ export function checkFeasibility(date: string, demands: readonly Demand[], suppl
 
   const focus = focusEventId ? demands.find((d) => d.eventId === focusEventId) : undefined
   if (focus) {
-    const uses = (s: Shortage) => (s.resource === 'article' ? Object.entries(focus.items).some(([id, q]) => q > 0 && supply.items[id]?.name === s.name) : focus.needs[s.resource] > 0)
+    const uses = (s: Shortage) => (s.resource === 'article' ? Object.entries(focus.items).some(([id, q]) => q > 0 && supply.items[id]?.name === s.name) : s.resource === 'cuisine' || focus.needs[s.resource] > 0)
     for (let i = shortages.length - 1; i >= 0; i--) if (!uses(shortages[i])) shortages.splice(i, 1)
   }
 

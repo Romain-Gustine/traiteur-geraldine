@@ -15,6 +15,7 @@ export type TestApi = {
   loginAs: (email: string) => Promise<string>
   emailOf: (role: string, subtype?: string) => string
   bytes: (path: string, cookie: string) => Promise<Uint8Array>
+  upload: (path: string, body: Uint8Array, type: string, cookie: string) => Promise<Res>
   close: () => void
 }
 
@@ -43,7 +44,14 @@ export async function startTestApi(): Promise<TestApi> {
     return r.setCookie!.split(';')[0]
   }
   const bytes = async (path: string, cookie: string) => new Uint8Array(await (await fetch(base + path, { headers: { Cookie: cookie } })).arrayBuffer())
-  return { db, call, loginAs, emailOf, bytes, close: () => void server.close() }
+  const upload = async (path: string, body: Uint8Array, type: string, cookie: string): Promise<Res> => {
+    const res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': type, Cookie: cookie }, body: body as BodyInit })
+    const raw = await res.text()
+    let parsed: unknown = null
+    try { parsed = JSON.parse(raw) } catch { /* page d'erreur sans JSON */ }
+    return { status: res.status, body: parsed, raw, setCookie: null }
+  }
+  return { db, call, loginAs, emailOf, bytes, upload, close: () => void server.close() }
 }
 
 // Rôles de démonstration, pour les tests « chaque rôle ».
@@ -68,7 +76,7 @@ export async function createOrderedEvent(t: TestApi, date: string, opts: { start
   const p = (await t.call('GET', '/api/products', undefined, commercial)).body.find((x: any) => x.name === (opts.productName ?? 'Buffet froid classique'))
   await t.call('POST', `/api/events/${e.id}/lines`, { productId: p.id, quantity: guests, unitPrice: opts.price ?? 24 }, commercial)
   // Par défaut, aucun besoin en ressources : ces dossiers servent à tester autre chose que la faisabilité.
-  if (!opts.withNeeds) await t.call('PUT', `/api/events/${e.id}/needs`, { needs: { serveur: 0, cuisinier: 0, chauffeur: 0, vehicule: 0 } }, commercial)
+  if (!opts.withNeeds) await t.call('PUT', `/api/events/${e.id}/needs`, { needs: { serveur: 0, chauffeur: 0, vehicule: 0 } }, commercial)
   const v = await t.call('POST', `/api/events/${e.id}/validate`, {}, commercial)
   expect(v.status, JSON.stringify(v.body)).toBe(200)
   return e.id as string

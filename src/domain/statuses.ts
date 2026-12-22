@@ -5,12 +5,12 @@ export const EVENT_STATUSES = ['demande', 'devis', 'commande', 'en_cours', 'clot
 export type EventStatus = (typeof EVENT_STATUSES)[number]
 
 export const STATUS_LABELS: Record<EventStatus, string> = {
-  demande: 'Demande',
+  demande: 'Prospection', // 6.7 : première étape du tunnel de vente
   devis: 'Devis',
   commande: 'Commandé',
   en_cours: 'En cours',
   cloture: 'Clôturé',
-  refuse: 'Refusé', // 6.6 : le client a refusé le devis, le dossier est clos
+  refuse: 'Refusé', // 6.7 : le client a refusé le devis, le dossier est clos
 }
 
 // US12 : en Phase 1, seuls Demande et Devis sont manipulables.
@@ -19,7 +19,7 @@ export const MANIPULABLE_STATUSES: readonly EventStatus[] = ['demande', 'devis']
 // US12-3 : Demande → Devis. US4B : Devis → Commandé, uniquement par l'action « Valider la commande » (orderValidation.ts).
 // US1 / US2 : Commandé → En cours (« Démarrer l'événement »), En cours → Clôturé (« Clôturer »).
 const ALLOWED_TRANSITIONS: Record<EventStatus, readonly EventStatus[]> = {
-  demande: ['devis'],
+  demande: ['devis', 'refuse'],
   devis: ['commande', 'refuse'],
   commande: ['en_cours'],
   en_cours: ['cloture'],
@@ -43,7 +43,7 @@ export type LifecycleCheck = { ok: true } | { ok: false; reason: string }
 // « Démarrer l'événement » (Commandé → En cours) : maître d'hôtel affecté ou admin_ceo, le jour J.
 export function checkStart(p: { role: string; assignedAsMaitreHotel: boolean; status: EventStatus; eventDate: string | null; today: string }): LifecycleCheck {
   if (p.status !== 'commande') return { ok: false, reason: 'Seul un événement au statut Commandé peut être démarré.' }
-  if (p.role !== 'admin_ceo' && !(p.role === 'maitre_hotel' && p.assignedAsMaitreHotel)) {
+  if (p.role !== 'admin_ceo' && !p.assignedAsMaitreHotel) {
     return { ok: false, reason: 'Seuls le maître d’hôtel affecté à cet événement et l’administrateur peuvent le démarrer.' }
   }
   if (p.eventDate !== p.today) return { ok: false, reason: 'L’événement ne peut être démarré que le jour J.' }
@@ -53,7 +53,7 @@ export function checkStart(p: { role: string; assignedAsMaitreHotel: boolean; st
 // « Clôturer » (En cours → Clôturé) : maître d'hôtel affecté, commercial ou admin_ceo.
 export function checkClose(p: { role: string; assignedAsMaitreHotel: boolean; status: EventStatus }): LifecycleCheck {
   if (p.status !== 'en_cours') return { ok: false, reason: 'Seul un événement En cours peut être clôturé.' }
-  const allowed = p.role === 'admin_ceo' || p.role === 'commercial' || (p.role === 'maitre_hotel' && p.assignedAsMaitreHotel)
+  const allowed = p.role === 'admin_ceo' || p.role === 'commercial' || p.assignedAsMaitreHotel
   return allowed ? { ok: true } : { ok: false, reason: 'Seuls le maître d’hôtel affecté, le commercial et l’administrateur peuvent clôturer cet événement.' }
 }
 

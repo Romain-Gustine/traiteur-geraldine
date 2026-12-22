@@ -1,5 +1,4 @@
-// V2 (retours du 6 novembre et du 4 décembre) : droits de chaque nouvelle route, absence de tout montant pour les rôles non
-// autorisés, délégation, petites modifications, propositions, cuisine, contrôles, suivi du devis, vente à perte.
+// V2 finale (retours du 6 novembre) : droits de chaque nouvelle route, et absence de tout montant pour les rôles non autorisés.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addDays } from '../src/domain/dates.ts'
 import { todayIso } from '../src/domain/format.ts'
@@ -11,265 +10,215 @@ const MONEY = /€|price|prix|montant|marge|margin|cost|amount|unitCost/i
 beforeAll(async () => {
   t = await startTestApi()
   for (const [role, sub] of ALL_ROLES) cookies[role] = await t.loginAs(t.emailOf(role, sub))
-  cookies.cuisinier = await t.loginAs(t.emailOf('employe_terrain', 'cuisinier'))
-  cookies.serveur = await t.loginAs(t.emailOf('employe_terrain', 'serveur'))
+  for (const sub of ['cuisinier', 'serveur', 'flexi_job']) cookies[sub] = await t.loginAs(t.emailOf('employe_terrain', sub))
 })
 afterAll(() => t.close())
 
+const EVERYONE = [...ALL_ROLES.map(([r]) => r), 'cuisinier', 'serveur', 'flexi_job'] // employe_terrain = chauffeur
 const as = (role: string, method: string, path: string, body?: unknown) => t.call(method, path, body, cookies[role])
 const uid = (role: string, sub?: string) => (t.db.prepare('SELECT id FROM users WHERE email = ?').get(t.emailOf(role, sub)) as { id: string }).id
 const today = (n = 0) => addDays(todayIso(), n)
 const item = (name: string) => (t.db.prepare('SELECT id FROM critical_items WHERE name = ?').get(name) as { id: string }).id
 const todayEvent = (guests: number) => (t.db.prepare('SELECT id FROM events WHERE event_date = ? AND guest_count = ?').get(todayIso(), guests) as { id: string }).id
 const notifs = (role: string, eventId: string, sub?: string) => t.db.prepare("SELECT title, body FROM notifications WHERE user_id = ? AND event_id = ? AND kind <> 'affectation'").all(uid(role, sub), eventId) as { title: string; body: string }[]
+async function onlyFor(allowed: string[], path: string) {
+  for (const role of EVERYONE) {
+    const r = await as(role, 'GET', path)
+    expect(r.status, `${role} ${path}`).toBe(allowed.includes(role) ? 200 : 403)
+    if (!allowed.includes(role)) expect(Object.keys(r.body)).toEqual(['error'])
+  }
+}
 
-describe('Chiffre d’affaires, marge et réglages : CEO seulement', () => {
-  it.each(ALL_ROLES.filter(([r]) => r !== 'admin_ceo'))('%s : 403, aucun montant', async (role) => {
-    const id = todayEvent(60)
-    for (const path of ['/api/revenue', '/api/settings', `/api/events/${id}/margin`]) {
-      const r = await as(role, 'GET', path)
-      expect(r.status, path).toBe(403)
-      expect(r.raw).not.toMatch(/amount|\d+[.,]\d{2}/)
+describe('Chiffre d’affaires, dérogations et réglages : CEO seulement (6.3, 6.4)', () => {
+  it('403 et aucun montant pour tous les autres', async () => {
+    for (const path of ['/api/revenue', '/api/settings', '/api/overrides', '/api/dashboard']) await onlyFor(['admin_ceo'], path)
+    await onlyFor(['admin_ceo', 'commercial'], '/api/changes') // le commercial suit ses propres demandes
+    for (const role of EVERYONE.filter((r) => r !== 'admin_ceo')) {
+      expect((await as(role, 'PUT', '/api/settings', { modification_deadline_hours: 1 })).status, role).toBe(403)
+      expect((await as(role, 'POST', '/api/overrides/x/accept', {})).status, role).toBe(403)
     }
-    expect((await as(role, 'PUT', '/api/settings', { modification_deadline_days: 1 })).status).toBe(403)
   })
   it('sans connexion : 401', async () => {
-    for (const p of ['/api/revenue', '/api/settings', '/api/kitchen/today', '/api/ops/events', '/api/planning/tour']) expect((await t.call('GET', p)).status, p).toBe(401)
+    for (const p of ['/api/revenue', '/api/settings', '/api/overrides', '/api/kitchen', '/api/ops/events', '/api/ops/departures', '/api/ops/material', '/api/planning/tour', '/api/reports']) expect((await t.call('GET', p)).status, p).toBe(401)
   })
-  it('le CEO voit le chiffre d’affaires par jour, sur 28 jours, avec des montants réels', async () => {
+  it('le CEO voit le chiffre d’affaires par jour, avec les vrais montants', async () => {
     const r = (await as('admin_ceo', 'GET', '/api/revenue')).body
     expect(r.days).toHaveLength(28)
-    const d = r.days.find((x: any) => x.date === todayIso())
     const expected = t.db.prepare("SELECT SUM(l.quantity * p.unit_price_cents) / 100.0 AS n FROM events e JOIN quote_lines l ON l.event_id = e.id JOIN quote_line_prices p ON p.quote_line_id = l.id WHERE e.event_date = ? AND e.status IN ('commande','en_cours','cloture')").get(todayIso()) as { n: number }
-    expect(d.amount).toBeCloseTo(expected.n, 2)
-    expect(d.events).toBe(3)
+    expect(r.days.find((x: any) => x.date === todayIso()).amount).toBeCloseTo(expected.n, 2)
   })
-  it('le coût de revient n’apparaît dans aucune réponse du commercial ni de la cuisine', async () => {
-    const id = (t.db.prepare("SELECT id FROM events WHERE status = 'devis' LIMIT 1").get() as { id: string }).id
-    for (const [role, path] of [['commercial', `/api/events/${id}`], ['commercial', `/api/events/${id}/lines`], ['commercial', `/api/events/${id}/checks`], ['commercial', '/api/products'], ['responsable_cuisine', '/api/pricing']]) {
-      expect((await as(role, 'GET', path)).raw, path).not.toMatch(/cost|margin|marge|revient/i)
-    }
+  it('les délais se règlent, dans des bornes raisonnables', async () => {
+    expect((await as('admin_ceo', 'PUT', '/api/settings', { modification_deadline_hours: -1 })).status).toBe(422)
+    expect((await as('admin_ceo', 'PUT', '/api/settings', { modification_deadline_hours: 48 })).body.modification_deadline_hours).toBe(48)
+    await as('admin_ceo', 'PUT', '/api/settings', { modification_deadline_hours: 24 })
   })
-})
-
-describe('Réglages et délégation (6.4)', () => {
-  it('refuse une valeur hors bornes ; enregistre les autres', async () => {
-    expect((await as('admin_ceo', 'PUT', '/api/settings', { small_material_max: -1 })).status).toBe(422)
-    expect((await as('admin_ceo', 'PUT', '/api/settings', { change_approver_role: 'facturation' })).status).toBe(422)
-    expect((await as('admin_ceo', 'PUT', '/api/settings', { small_material_max: 20 })).body.small_material_max).toBe(20)
-    await as('admin_ceo', 'PUT', '/api/settings', { small_material_max: 15 })
-  })
-  it('le responsable événementiel lit les demandes sans aucun prix, et ne décide que s’il a la délégation', async () => {
-    const id = await createOrderedEvent(t, today(3), { guests: 30 })
-    const product = (await as('commercial', 'GET', '/api/products')).body.find((p: any) => p.name === 'Boissons softs et eaux')
-    const { requestId } = (await as('commercial', 'POST', `/api/events/${id}/modify`, { lines: [{ op: 'add', productId: product.id, quantity: 30, unitPrice: 3.5 }] })).body
-    const list = await as('responsable_evenementiel', 'GET', '/api/changes')
-    expect(list.status).toBe(200)
-    expect(list.raw).not.toMatch(MONEY)
-    expect(list.body.find((c: any) => c.id === requestId)).toMatchObject({ canDecide: false, lines: ['Ajout : Boissons softs et eaux × 30'] })
-    expect((await as('responsable_evenementiel', 'POST', `/api/changes/${requestId}/accept`, {})).status).toBe(403)
-    await as('admin_ceo', 'PUT', '/api/settings', { change_approver_role: 'responsable_evenementiel' })
-    expect((await as('responsable_evenementiel', 'POST', `/api/changes/${requestId}/accept`, {})).status).toBe(200)
-    // Un prix sous le minimum reste réservé au CEO, même avec la délégation.
-    const low = (await as('commercial', 'POST', `/api/events/${id}/modify`, { lines: [{ op: 'add', productId: product.id, quantity: 1, unitPrice: 1 }] })).body.requestId
-    expect((await as('responsable_evenementiel', 'POST', `/api/changes/${low}/accept`, {})).status).toBe(403)
-    await as('admin_ceo', 'PUT', '/api/settings', { change_approver_role: null })
+  it('les éléments retirés de la V2 ne répondent plus (coût de revient, propositions, notes)', async () => {
+    const id = todayEvent(60)
+    for (const p of [`/api/events/${id}/margin`, `/api/ops/events/${id}`]) expect((await as('admin_ceo', 'GET', p)).status, p).toBe(404)
+    expect((await as('rh_logistique', 'POST', `/api/ops/events/${id}/proposals/rh`, {})).status).toBe(404)
   })
 })
 
-describe('Modification de commande (6.4)', () => {
-  it('petite modification à J-2 : appliquée tout de suite ; au-dessus du seuil : demande d’accord', async () => {
-    const id = await createOrderedEvent(t, today(2), { guests: 30 })
-    expect((await as('commercial', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), add: 15 }] })).status).toBe(200)
-    expect((await as('commercial', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), add: 16 }] })).status).toBe(202)
-    expect((await as('commercial', 'POST', `/api/events/${id}/modify`, { fields: { onsiteContact: 'M. Neuf — 0470 55 77 77' } })).status).toBe(200)
+describe('Cuisine centrale (6.1)', () => {
+  const kitchen = ['admin_ceo', 'responsable_cuisine', 'responsable_evenementiel', 'cuisinier', 'flexi_job'] // ce flexi-job est planifié demain en cuisine
+  it('réservée à la cuisine et à ceux qui la suivent ; ni prix, ni événement, ni lieu', async () => {
+    await onlyFor(kitchen, '/api/kitchen')
+    for (const role of kitchen) expect((await as(role, 'GET', '/api/kitchen')).raw).not.toMatch(MONEY)
+    const raw = (await as('cuisinier', 'GET', '/api/kitchen')).raw
+    expect(raw).not.toMatch(/EV-\d{4}|eventId|location|guest|capacity":\{/)
+    for (const e of t.db.prepare("SELECT location FROM events WHERE event_date = ? AND location IS NOT NULL").all(todayIso()) as { location: string }[]) expect(raw).not.toContain(e.location)
   })
-  it('hors du délai, plus de 15 chaises s’appliquent mais le CEO est alerté', async () => {
-    const id = await createOrderedEvent(t, today(22), { guests: 30 })
-    expect((await as('commercial', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), add: 20 }] })).status).toBe(200)
-    expect(notifs('admin_ceo', id).some((n) => n.title.startsWith('Modification importante'))).toBe(true)
+  it('plats groupés, avec quantité et heure ; prêts avant le départ', async () => {
+    const day = (await as('cuisinier', 'GET', '/api/kitchen')).body.days[0]
+    expect(day.day).toBe(todayIso())
+    expect(new Set(day.dishes.map((d: any) => d.productId)).size).toBe(day.dishes.length)
+    for (const d of day.dishes) expect(d.total).toBe(d.slots.reduce((s: number, x: any) => s + x.quantity, 0))
+    const departures = (await as('responsable_cuisine', 'GET', '/api/ops/departures')).body.departures.map((x: any) => x.departure)
+    for (const d of day.dishes) for (const s of d.slots) expect(departures).toContain(s.time)
+    expect(day.shift).toMatchObject({ start: expect.any(String), end: expect.any(String) })
   })
-  it('message explicite pour la logistique et le chauffeur ; la cuisine n’est pas dérangée pour des chaises', async () => {
-    const id = await createOrderedEvent(t, today(23), { guests: 30 })
-    await as('rh_logistique', 'POST', `/api/assignments/events/${id}`, { userId: uid('employe_terrain', 'chauffeur') })
-    await as('commercial', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), add: 50 }] })
-    await as('commercial', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), add: 10 }] })
-    for (const [r, s] of [['rh_logistique', undefined], ['employe_terrain', 'chauffeur']] as const) expect(notifs(r, id, s).at(-1)!.body).toBe('10 chaises en plus : charger 60 et non 50')
-    expect(notifs('responsable_cuisine', id)).toHaveLength(0)
-  })
-  it('changer un téléphone ne relance ni les RH, ni la cuisine, ni aucune validation', async () => {
-    const id = await createOrderedEvent(t, today(24), { guests: 30 })
-    await as('rh_logistique', 'POST', `/api/ops/events/${id}/proposals/rh`, { needs: { serveur: 2, cuisinier: 1, chauffeur: 1 } })
-    await as('commercial', 'POST', `/api/events/${id}/modify`, { fields: { onsiteContact: 'Mme Dupont — 0470 55 88 88' } })
-    expect(notifs('rh_logistique', id)).toHaveLength(0)
-    expect(notifs('responsable_cuisine', id)).toHaveLength(0)
-    expect((await as('rh_logistique', 'GET', `/api/ops/events/${id}`)).body.proposals.rh.status).toBe('validee')
-  })
-  it('des couverts en plus : les plats suivent, les RH ne sont prévenues que si le besoin change', async () => {
-    const id = await createOrderedEvent(t, today(26), { guests: 26, withNeeds: true })
-    await as('commercial', 'PUT', `/api/events/${id}/needs`, { needs: { serveur: 2, cuisinier: 1, chauffeur: 1, vehicule: 1 } })
-    await as('commercial', 'POST', `/api/events/${id}/modify`, { fields: { guestCount: 30 } })
-    expect((await as('commercial', 'GET', `/api/events/${id}/lines`)).body[0].quantity).toBe(30)
-    expect(notifs('rh_logistique', id)).toHaveLength(0)
-    await as('commercial', 'POST', `/api/events/${id}/modify`, { fields: { guestCount: 60 } })
-    expect(notifs('rh_logistique', id)[0].body).toContain('Besoin en serveurs : 2 → 3')
-  })
-  it('note libre : seule la personne désignée la marque « lue »', async () => {
-    const id = await createOrderedEvent(t, today(2), { guests: 30 })
-    expect((await as('commercial', 'POST', `/api/events/${id}/modify`, { note: { text: 'Prévoir un fauteuil', readerId: uid('employe_terrain', 'serveur') } })).status).toBe(422)
-    expect((await as('commercial', 'POST', `/api/events/${id}/modify`, { note: { text: 'Prévoir un fauteuil', readerId: uid('responsable_evenementiel') } })).status).toBe(200)
-    const note = (await as('responsable_evenementiel', 'GET', `/api/ops/events/${id}`)).body.notes[0]
-    expect(note).toMatchObject({ text: 'Prévoir un fauteuil', readAt: null, mine: true })
-    expect((await as('admin_ceo', 'POST', `/api/ops/notes/${note.id}/read`)).status).toBe(404)
-    expect((await as('responsable_evenementiel', 'POST', `/api/ops/notes/${note.id}/read`)).status).toBe(200)
-    expect((await as('commercial', 'GET', `/api/ops/events/${id}`)).body.notes[0].readAt).toBeTruthy()
+  it('AUCUNE route ne donne un événement à un cuisinier', async () => {
+    const id = todayEvent(60)
+    for (const p of ['/api/planning', '/api/planning/tour', `/api/sheets/${id}`, '/api/events', `/api/events/${id}`, '/api/ops/events', '/api/ops/departures', '/api/ops/material', '/api/assignments/events', `/api/assignments/events/${id}`, `/api/reports/event/${id}`]) expect((await as('cuisinier', 'GET', p)).status, p).toBe(403)
+    const mine = (await as('cuisinier', 'GET', '/api/notifications')).body.items as any[]
+    for (const n of mine) expect(n.eventId ?? null).toBeNull()
   })
 })
 
-describe('Suivi des événements et propositions (6.3, 6.5)', () => {
-  it('le suivi est ouvert au CEO, aux responsables événementiel et cuisine, sans aucun montant', async () => {
-    for (const [role] of ALL_ROLES) {
-      const r = await as(role, 'GET', '/api/ops/events')
-      const ok = ['admin_ceo', 'responsable_evenementiel', 'responsable_cuisine'].includes(role)
-      expect(r.status, role).toBe(ok ? 200 : 403)
-      if (ok) { expect(r.body.length).toBeGreaterThan(5); expect(r.raw).not.toMatch(MONEY) }
-    }
+describe('Suivi, départs et matériel (6.5, 6.8)', () => {
+  const ops = ['admin_ceo', 'responsable_evenementiel', 'responsable_cuisine', 'rh_logistique']
+  it('chaque écran est ouvert aux bons rôles, sans aucun montant', async () => {
+    await onlyFor(['admin_ceo', 'responsable_evenementiel'], '/api/ops/events')
+    await onlyFor(ops, '/api/ops/departures')
+    await onlyFor(['admin_ceo', 'rh_logistique'], '/api/ops/material')
+    for (const p of ['/api/ops/events', '/api/ops/departures', '/api/ops/material']) expect((await as('admin_ceo', 'GET', p)).raw, p).not.toMatch(MONEY)
   })
   it('le responsable événementiel n’accède ni aux dossiers, ni aux prix, ni aux factures', async () => {
-    for (const p of ['/api/events', '/api/pricing', '/api/invoices/to-invoice', '/api/dashboard', '/api/assignments/events', '/api/reports']) expect((await as('responsable_evenementiel', 'GET', p)).status, p).toBe(403)
+    for (const p of ['/api/events', '/api/pricing', '/api/invoices/to-invoice', '/api/assignments/events', '/api/clients']) expect((await as('responsable_evenementiel', 'GET', p)).status, p).toBe(403)
     expect((await as('responsable_evenementiel', 'GET', '/api/products')).raw).not.toMatch(MONEY)
   })
-  it('chaque équipe valide la sienne ; une modification ne fait revalider que l’équipe touchée', async () => {
-    const id = await createOrderedEvent(t, today(27), { guests: 30, withNeeds: true })
-    const needs = { serveur: 4, cuisinier: 1, chauffeur: 1 }
-    expect((await as('responsable_cuisine', 'POST', `/api/ops/events/${id}/proposals/rh`, { needs })).status).toBe(403)
-    expect((await as('commercial', 'POST', `/api/ops/events/${id}/proposals/rh`, { needs })).status).toBe(403)
-    expect((await as('rh_logistique', 'POST', `/api/ops/events/${id}/proposals/rh`, { needs })).body.proposals.rh).toMatchObject({ status: 'validee', needs })
-    expect((await as('responsable_cuisine', 'POST', `/api/ops/events/${id}/proposals/cuisine`, { readyTime: '10:15' })).body.proposals.cuisine).toMatchObject({ status: 'validee', readyTime: '10:15' })
-    expect((await as('responsable_evenementiel', 'POST', `/api/ops/events/${id}/proposals/logistique`, { vehicule: 1, items: [{ itemId: item('Chaises'), quantity: 30 }] })).status).toBe(200)
-    await as('commercial', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Parasols'), add: 4 }] })
-    const p = (await as('responsable_evenementiel', 'GET', `/api/ops/events/${id}`))
-    expect(p.raw).not.toMatch(MONEY)
-    expect([p.body.proposals.rh.status, p.body.proposals.cuisine.status, p.body.proposals.logistique.status]).toEqual(['validee', 'validee', 'a_revalider'])
-  })
-  it('le terrain ne lit que ses événements, sans propositions ni notes', async () => {
-    const mine = await as('employe_terrain', 'GET', `/api/ops/events/${todayEvent(60)}`)
-    expect(mine.status).toBe(200)
-    expect(mine.body).toMatchObject({ proposals: null, notes: [] })
-    const other = await createOrderedEvent(t, today(28))
-    expect((await as('employe_terrain', 'GET', `/api/ops/events/${other}`)).status).toBe(403)
-  })
-})
-
-describe('Cuisine (6.2) : production du jour', () => {
-  it('ouverte à la cuisine, au CEO, au responsable événementiel et aux cuisiniers seulement ; aucun prix, aucun nom de dossier par plat', async () => {
-    for (const role of ['admin_ceo', 'responsable_cuisine', 'responsable_evenementiel', 'cuisinier']) {
-      const r = await as(role, 'GET', '/api/kitchen/today')
-      expect(r.status, role).toBe(200)
-      expect(r.raw).not.toMatch(MONEY)
-    }
-    for (const role of ['commercial', 'rh_logistique', 'maitre_hotel', 'employe_terrain', 'serveur', 'facturation']) expect((await as(role, 'GET', '/api/kitchen/today')).status, role).toBe(403)
-  })
-  it('regroupe par plat ; « C’est fait » puis « Annuler » ; le responsable événementiel suit sans produire', async () => {
-    const dishes = (await as('cuisinier', 'GET', '/api/kitchen/today')).body.dishes as any[]
-    const gratin = dishes.find((d) => d.name === 'Gratin dauphinois')
-    expect(gratin).toMatchObject({ total: 260, done: 250, remaining: 10, status: 'a_completer' })
-    expect(gratin.slots).toHaveLength(2)
-    expect((await as('responsable_evenementiel', 'POST', `/api/kitchen/dishes/${gratin.productId}`, { done: true })).status).toBe(403)
-    const after = (await as('cuisinier', 'POST', `/api/kitchen/dishes/${gratin.productId}`, { done: true })).body
-    expect(after.dishes.find((d: any) => d.productId === gratin.productId)).toMatchObject({ status: 'fait' })
-    const undo = (await as('cuisinier', 'POST', `/api/kitchen/dishes/${gratin.productId}`, { done: false })).body
-    expect(undo.dishes.find((d: any) => d.productId === gratin.productId).status).toBe('a_faire')
-  })
-  it('une modification du jour s’affiche jusqu’à ce qu’elle soit vue', async () => {
+  it('chaque équipe coche sa liste ; une case vaut pour sa quantité ; un départ incomplet avertit sans interdire', async () => {
     const id = todayEvent(60)
-    const start = (await as('cuisinier', 'GET', '/api/kitchen/today')).body.alerts.length
-    expect((await as('admin_ceo', 'POST', `/api/events/${id}/modify`, { fields: { guestCount: 64 } })).status).toBe(200)
-    const alerts = (await as('cuisinier', 'GET', '/api/kitchen/today')).body.alerts
-    expect(alerts).toHaveLength(start + 1)
-    expect(alerts.at(-1).lines.join(' ')).toContain('60 → 64')
-    for (const a of alerts) await as('cuisinier', 'POST', `/api/kitchen/alerts/${a.id}/seen`)
-    expect((await as('cuisinier', 'GET', '/api/kitchen/today')).body.alerts).toHaveLength(0)
+    const read = async () => (await as('rh_logistique', 'GET', '/api/ops/departures')).body.departures.find((d: any) => d.id === id)
+    const list = (d: any, name: string) => d.checklists.find((c: any) => c.id === name)
+    const chairs = async () => list(await read(), 'materiel').items.find((i: any) => i.label === 'Chaises')
+    const check = (role: string, name: string, key: string, checked = true) => as(role, 'POST', `/api/ops/events/${id}/checklists/${name}`, { key, checked })
+    const key = (await chairs()).key
+    for (const [role, name, status] of [['responsable_cuisine', 'materiel', 403], ['rh_logistique', 'cuisine', 403], ['responsable_evenementiel', 'materiel', 403], ['commercial', 'materiel', 403], ['employe_terrain', 'materiel', 403], ['rh_logistique', 'autre', 404]] as const) expect((await check(role, name, key)).status, `${role} ${name}`).toBe(status)
+    expect((await check('rh_logistique', 'materiel', key)).status).toBe(200)
+    expect((await chairs()).checked).toBe(true)
+    const dish = list(await read(), 'cuisine').items[0].key
+    expect((await check('responsable_evenementiel', 'cuisine', dish)).status).toBe(200) // il peut aussi vérifier la cuisine
+    expect((await check('responsable_cuisine', 'cuisine', dish, false)).status).toBe(200)
+    await as('admin_ceo', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), quantity: (await chairs()).quantity + 2 }] })
+    expect((await chairs()).checked).toBe(false) // la commande a changé : à revérifier
+
+    expect((await as('serveur', 'POST', `/api/ops/events/${id}/depart`, {})).status).toBe(403)
+    const warned = await as('employe_terrain', 'POST', `/api/ops/events/${id}/depart`, {})
+    expect(warned.status).toBe(409)
+    expect(warned.body.warning).toContain('Liste incomplète')
+    expect((await as('employe_terrain', 'POST', `/api/ops/events/${id}/depart`, { confirm: true })).status).toBe(200)
+    expect(await read()).toMatchObject({ departedAt: expect.any(String), departureNote: expect.stringContaining('Liste incomplète') })
+    expect(notifs('admin_ceo', id).some((n) => n.title.startsWith('Départ avec une liste incomplète'))).toBe(true)
+    expect((await check('rh_logistique', 'materiel', key)).status).toBe(409)
+    expect((await as('employe_terrain', 'POST', `/api/ops/events/${id}/depart`, { confirm: true })).status).toBe(409)
   })
 })
 
-describe('Tournée du chauffeur (5)', () => {
-  it('ordre horaire, adresse, contact et matériel ; chauffeur seulement ; aucun montant', async () => {
+describe('Tournée du chauffeur (6.6)', () => {
+  it('livraisons dans l’ordre : quoi, où, contact ; ni couverts, ni montant ; un mariage est une livraison', async () => {
     const r = await as('employe_terrain', 'GET', '/api/planning/tour')
     expect(r.status).toBe(200)
     expect(r.raw).not.toMatch(MONEY)
-    const times = r.body.stops.map((s: any) => s.startTime)
+    expect(r.raw).not.toMatch(/guest|couvert|personnes|mariage/i)
+    const times = r.body.stops.map((s: any) => s.arrival)
     expect(times).toEqual([...times].sort())
     expect(r.body.stops).toHaveLength(3)
-    expect(r.body.stops[2].changes).toContain('10 chaises en plus : charger 60 et non 50')
-    for (const s of r.body.stops) expect(s).toMatchObject({ location: expect.any(String), contact: expect.any(String), items: expect.any(Array) })
-    for (const role of ['admin_ceo', 'serveur', 'maitre_hotel']) expect((await as(role, 'GET', '/api/planning/tour')).status, role).toBe(403)
+    for (const s of r.body.stops) {
+      expect(s).toMatchObject({ title: expect.stringMatching(/^Livraison chez /), location: expect.any(String), contact: expect.any(String), dishes: expect.any(Array), material: expect.any(Array) })
+      expect(s.departure < s.arrival).toBe(true)
+    }
+    for (const role of ['admin_ceo', 'serveur', 'maitre_hotel', 'cuisinier']) expect((await as(role, 'GET', '/api/planning/tour')).status, role).toBe(403)
   })
 })
 
-describe('Contrôles avant départ (6.7)', () => {
-  it('une ligne cochée vaut pour sa quantité ; seule l’équipe concernée coche ; une liste incomplète avertit', async () => {
-    const id = todayEvent(64)
-    const read = async () => (await as('employe_terrain', 'GET', `/api/ops/events/${id}`)).body
-    const start = await read()
-    expect(start.warning).toContain('incomplets')
-    const chairs = start.checklists[0].items.find((i: any) => i.label === 'Chaises')
-    expect((await as('serveur', 'POST', `/api/ops/events/${id}/checklists/logistique`, { key: chairs.key, checked: true })).status).toBe(403)
-    expect((await as('employe_terrain', 'POST', `/api/ops/events/${id}/checklists/cuisine`, { key: 'x', checked: true })).status).toBe(403)
-    expect((await as('employe_terrain', 'POST', `/api/ops/events/${id}/checklists/logistique`, { key: chairs.key, checked: true })).body.checklists[0].items.find((i: any) => i.label === 'Chaises').checked).toBe(true)
-    await as('admin_ceo', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), add: 2 }] })
-    expect((await read()).checklists[0].items.find((i: any) => i.label === 'Chaises').checked).toBe(false)
+describe('Modification de commande (6.3) : seules les équipes concernées sont prévenues', () => {
+  it('matériel : la logistique, pas la cuisine', async () => {
+    const id = await createOrderedEvent(t, today(23), { guests: 30 })
+    for (const quantity of [50, 60]) expect((await as('commercial', 'POST', `/api/events/${id}/modify`, { items: [{ itemId: item('Chaises'), quantity }] })).status).toBe(200)
+    expect(notifs('rh_logistique', id).at(-1)!.body).toBe('Chaises : 50 → 60')
+    expect(notifs('responsable_cuisine', id)).toHaveLength(0)
+  })
+  it('un téléphone : ni les RH, ni la cuisine', async () => {
+    const id = await createOrderedEvent(t, today(24), { guests: 30 })
+    await as('commercial', 'POST', `/api/events/${id}/modify`, { fields: { onsiteContact: 'Mme Dupont — 0470 55 88 88' } })
+    expect([...notifs('rh_logistique', id), ...notifs('responsable_cuisine', id)]).toHaveLength(0)
+  })
+  it('besoins en ressources modifiables, et couverts : les plats suivent, les RH ne sont prévenues que si le besoin change', async () => {
+    const id = await createOrderedEvent(t, today(26), { guests: 26, withNeeds: true })
+    await as('commercial', 'POST', `/api/events/${id}/modify`, { fields: { guestCount: 30 } })
+    expect((await as('commercial', 'GET', `/api/events/${id}/lines`)).body[0].quantity).toBe(30)
+    expect(notifs('rh_logistique', id)).toHaveLength(0)
+    await as('commercial', 'POST', `/api/events/${id}/modify`, { needs: { serveur: 4 } })
+    expect(notifs('rh_logistique', id)[0].body).toContain('Besoin en serveurs : 2 → 4')
+    expect((await as('commercial', 'GET', `/api/events/${id}/needs`)).body.needs.serveur).toBe(4)
+  })
+  it('un chauffeur n’apprend jamais le nombre de couverts', async () => {
+    const id = await createOrderedEvent(t, today(27), { guests: 30 })
+    await as('rh_logistique', 'POST', `/api/assignments/events/${id}`, { userId: uid('employe_terrain', 'chauffeur') })
+    await as('commercial', 'POST', `/api/events/${id}/modify`, { fields: { guestCount: 45, startTime: '11:00' } })
+    expect(notifs('employe_terrain', id, 'chauffeur').map((n) => n.body)).toEqual(['Heure de début : 12:00 → 11:00'])
   })
 })
 
-describe('Devis : suivi, ligne offerte et vente à perte (6.6)', () => {
+describe('Tunnel de vente, dérogation et origine du client (6.3, 6.7)', () => {
   async function quote(price: number) {
     const client = (t.db.prepare('SELECT id FROM clients LIMIT 1').get() as { id: string }).id
     const e = (await as('commercial', 'POST', '/api/events', { clientId: client, eventDate: today(30), startTime: '12:00', endTime: '16:00', location: 'Rue Test 9', guestCount: 20, serviceType: 'buffet_froid' })).body
     await as('commercial', 'POST', `/api/events/${e.id}/status`, { status: 'devis' })
-    await as('commercial', 'PUT', `/api/events/${e.id}/needs`, { needs: { serveur: 0, cuisinier: 0, chauffeur: 0, vehicule: 0 } })
-    await add(e.id, 'Buffet froid classique', price)
-    return e.id as string
+    await as('commercial', 'PUT', `/api/events/${e.id}/needs`, { needs: { serveur: 0, chauffeur: 0, vehicule: 0 } })
+    const p = (await as('commercial', 'GET', '/api/products')).body.find((x: any) => x.name === 'Buffet froid classique')
+    const line = (await as('commercial', 'POST', `/api/events/${e.id}/lines`, { productId: p.id, quantity: 20, unitPrice: price })).body
+    return { id: e.id as string, line: line.id as string }
   }
-  const add = async (id: string, name: string, unitPrice: number) => {
-    const p = (await as('commercial', 'GET', '/api/products')).body.find((x: any) => x.name === name)
-    return (await as('commercial', 'POST', `/api/events/${id}/lines`, { productId: p.id, quantity: 20, unitPrice })).body
-  }
-  it('envoyé avec une date de relance, puis refusé : le dossier est clos', async () => {
-    const id = await quote(24)
-    expect((await as('commercial', 'POST', `/api/events/${id}/tracking`, { status: 'envoye' })).status).toBe(422)
-    expect((await as('commercial', 'POST', `/api/events/${id}/tracking`, { status: 'envoye', followUpOn: today() })).body.quote.state).toBe('a_relancer')
-    expect((await as('commercial', 'POST', `/api/events/${id}/tracking`, { status: 'envoye', followUpOn: today(5) })).body.quote.state).toBe('envoye')
-    expect((await as('commercial', 'POST', `/api/events/${id}/tracking`, { status: 'refuse' })).status).toBe(422)
-    expect((await as('commercial', 'POST', `/api/events/${id}/tracking`, { status: 'refuse', reason: 'Trop cher' })).body).toMatchObject({ status: 'refuse', quote: { state: 'refuse' } })
+  it('envoyé avec une date de relance, puis refusé avec un motif : le dossier est clos et s’archive', async () => {
+    const { id } = await quote(24)
+    const track = (body: object, role = 'commercial') => as(role, 'POST', `/api/events/${id}/tracking`, body)
+    expect((await track({ status: 'envoye' })).status).toBe(422)
+    expect((await track({ status: 'envoye', followUpOn: today() })).body.quote.state).toBe('a_relancer')
+    expect((await track({ status: 'envoye', followUpOn: today(5) })).body.quote.state).toBe('envoye')
+    expect((await track({ status: 'refuse' })).status).toBe(422)
+    expect((await as('commercial', 'POST', `/api/events/${id}/archive`, { archived: true })).status).toBe(409)
+    expect((await track({ status: 'refuse', reason: 'Trop cher' })).body).toMatchObject({ status: 'refuse', quote: { state: 'refuse' } })
     expect((await as('commercial', 'POST', `/api/events/${id}/validate`, {})).status).toBe(409)
     expect((await as('commercial', 'POST', `/api/events/${id}/archive`, { archived: true })).body.archived).toBe(true)
-    expect((await as('responsable_evenementiel', 'POST', `/api/events/${id}/tracking`, { status: 'envoye' })).status).toBe(403)
+    expect((await track({ status: 'envoye' }, 'responsable_evenementiel')).status).toBe(403)
   })
-  it('seul un dossier terminé s’archive', async () => {
-    expect((await as('commercial', 'POST', `/api/events/${await quote(24)}/archive`, { archived: true })).status).toBe(409)
+  it('une relance se note avec la réponse du client et la date suivante', async () => {
+    const { id } = await quote(24)
+    const add = (body: object, role = 'commercial') => as(role, 'POST', `/api/events/${id}/follow-ups`, body)
+    expect((await add({ note: 'Rappeler' })).status).toBe(422)
+    expect((await add({ note: 'Hésite sur la date', nextOn: today(3) })).body).toMatchObject({ followUpOn: today(3), followUpDue: false })
+    expect((await as('commercial', 'GET', `/api/events/${id}/follow-ups`)).body[0]).toMatchObject({ note: 'Hésite sur la date', nextOn: today(3), by: 'Sophie Renard' })
+    expect((await add({ note: 'x', nextOn: today(3) }, 'rh_logistique')).status).toBe(403)
   })
-  it('un dessert offert demande l’accord du CEO, puis passe car le reste du devis le compense', async () => {
-    const id = await quote(24)
-    const line = await add(id, 'Tarte aux fruits de saison', 0)
-    expect(line.priceStatus).toBe('below_min')
-    expect((await as('commercial', 'POST', `/api/events/${id}/validate`, {})).status).toBe(422)
-    expect((await as('commercial', 'POST', `/api/events/lines/${line.id}/override`, { reason: 'non' })).status).toBe(403)
-    expect((await as('admin_ceo', 'POST', `/api/events/lines/${line.id}/override`, { reason: 'Geste commercial' })).status).toBe(200)
-    const m = (await as('admin_ceo', 'GET', `/api/events/${id}/margin`)).body
-    expect(m).toMatchObject({ total: 480, soldAtLoss: false })
-    expect(m.offeredCost).toBeGreaterThan(0)
+  it('dérogation : demande avec motif et client, décision du CEO seul, réponse au commercial', async () => {
+    const { id, line } = await quote(15)
+    expect((await as('commercial', 'POST', `/api/events/lines/${line}/override-request`, { kind: 'cadeau', reason: 'Dix ans de fidélité' })).status).toBe(201)
+    const asked = (await as('admin_ceo', 'GET', '/api/overrides')).body.find((o: any) => o.eventId === id)
+    expect(asked).toMatchObject({ price: 15, quantity: 20, reason: 'Dix ans de fidélité', customer: expect.any(String), requestedBy: 'Sophie Renard' })
+    expect((await as('admin_ceo', 'POST', `/api/overrides/${asked.id}/refuse`, {})).status).toBe(422)
+    expect((await as('admin_ceo', 'POST', `/api/overrides/${asked.id}/accept`, {})).status).toBe(200)
+    expect((await as('admin_ceo', 'POST', `/api/overrides/${asked.id}/accept`, {})).status).toBe(404)
+    expect(notifs('commercial', id).some((n) => n.title.startsWith('Dérogation accordée'))).toBe(true)
     expect((await as('commercial', 'POST', `/api/events/${id}/validate`, {})).status).toBe(200)
   })
-  it('la vente à perte sur l’ensemble du devis est bloquée, même pour le CEO et même avec dérogation', async () => {
-    const id = await quote(5)
-    const line = (await as('admin_ceo', 'GET', `/api/events/${id}/lines`)).body[0]
-    await as('admin_ceo', 'POST', `/api/events/lines/${line.id}/override`, { reason: 'Essai' })
-    const ceo = await as('admin_ceo', 'POST', `/api/events/${id}/validate`, { forceFeasibility: true, justification: 'Essai' })
-    expect(ceo.status).toBe(422)
-    expect(ceo.body.blockers.map((b: any) => b.check)).toEqual(['vente_a_perte'])
-    expect(ceo.raw).toContain('Coût de revient')
-    const c = await as('commercial', 'GET', `/api/events/${id}/checks`)
-    expect(c.body.blockers[0]).toMatchObject({ check: 'vente_a_perte', details: [] }) // bloqué, sans révéler le coût
+  it('origine du client enregistrée, et statistiques sans montant', async () => {
+    const c = await as('commercial', 'POST', '/api/clients', { lastName: 'Canal', firstName: 'Test', email: 'canal@example.com', source: 'instagram' })
+    expect(c.body.source).toBe('instagram')
+    const stats = await as('commercial', 'GET', '/api/clients/sources')
+    expect(stats.status).toBe(200)
+    expect(stats.raw).not.toMatch(MONEY)
+    expect((await as('responsable_evenementiel', 'GET', '/api/clients/sources')).status).toBe(403)
   })
 })

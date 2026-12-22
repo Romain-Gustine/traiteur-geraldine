@@ -5,9 +5,11 @@ import { eventInterval } from './dates'
 const slot = eventInterval('2026-11-14', '19:00', '01:00')
 
 describe('US7 : éligibilité', () => {
-  it('chaque type de terrain ne remplit que son poste ; le flexi-job peut remplir les trois', () => {
+  it('chaque type de terrain ne remplit que son poste ; le flexi-job sert, conduit, ou dirige s’il y est habitué ; jamais un cuisinier (6.1, 6.2)', () => {
     expect(eligibleRoles({ role: 'employe_terrain', fieldSubtype: 'serveur' })).toEqual(['serveur'])
-    expect(eligibleRoles({ role: 'employe_terrain', fieldSubtype: 'flexi_job' })).toEqual(['serveur', 'cuisinier', 'chauffeur'])
+    expect(eligibleRoles({ role: 'employe_terrain', fieldSubtype: 'flexi_job' })).toEqual(['serveur', 'chauffeur'])
+    expect(eligibleRoles({ role: 'employe_terrain', fieldSubtype: 'flexi_job', canLead: true })).toEqual(['serveur', 'chauffeur', 'maitre_hotel'])
+    expect(eligibleRoles({ role: 'employe_terrain', fieldSubtype: 'cuisinier' })).toEqual([])
     expect(eligibleRoles({ role: 'maitre_hotel', fieldSubtype: null })).toEqual(['maitre_hotel'])
     expect(eligibleRoles({ role: 'commercial', fieldSubtype: null })).toEqual([])
   })
@@ -36,23 +38,23 @@ describe('US7 : conflits', () => {
 })
 
 describe('US7 : couverture du besoin', () => {
-  const needs = { serveur: 5, cuisinier: 2, chauffeur: 1, vehicule: 1 }
+  const needs = { serveur: 5, chauffeur: 1, vehicule: 1 }
   it('compte par poste et par véhicule', () => {
     const lines = coverageOf(needs, [
       { role: 'serveur', vehicle: false }, { role: 'serveur', vehicle: false }, { role: 'serveur', vehicle: false },
-      { role: 'cuisinier', vehicle: false }, { role: null, vehicle: true }, { role: 'maitre_hotel', vehicle: false },
+      { role: null, vehicle: true }, { role: 'maitre_hotel', vehicle: false },
     ])
-    expect(lines.map(coverageText)).toEqual(['Serveurs : 3 / 5', 'Cuisiniers : 1 / 2', 'Chauffeurs : 0 / 1', 'Véhicules : 1 / 1'])
+    expect(lines.map(coverageText)).toEqual(['Serveurs : 3 / 5', 'Chauffeurs : 0 / 1', 'Véhicules : 1 / 1'])
     expect(isFullyCovered(lines)).toBe(false)
   })
   it('complet quand tout est couvert', () => {
-    expect(isFullyCovered(coverageOf({ serveur: 1, cuisinier: 0, chauffeur: 0, vehicule: 0 }, [{ role: 'serveur', vehicle: false }]))).toBe(true)
+    expect(isFullyCovered(coverageOf({ serveur: 1, chauffeur: 0, vehicule: 0 }, [{ role: 'serveur', vehicle: false }]))).toBe(true)
   })
 })
 
 describe('V2 : ce qui manque, en toutes lettres', () => {
   it('ne cite que les postes incomplets, avec le bon pluriel', () => {
-    const lines = coverageOf({ serveur: 3, cuisinier: 1, chauffeur: 1, vehicule: 0 }, [{ role: 'serveur', vehicle: false }, { role: 'cuisinier', vehicle: false }])
+    const lines = coverageOf({ serveur: 3, chauffeur: 1, vehicule: 0 }, [{ role: 'serveur', vehicle: false }])
     expect(missingText(lines)).toBe('2 serveurs, 1 chauffeur')
     expect(missingText([])).toBe('')
   })

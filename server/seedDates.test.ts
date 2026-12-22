@@ -4,7 +4,7 @@ import { eventInterval, intervalsOverlap, weekdayIndex } from '../src/domain/dat
 import { checkFeasibility } from '../src/domain/feasibility.ts'
 import { openDb } from './db.ts'
 import { demandsFor, supplyFor } from './feasibility.ts'
-import { dishesOf } from './ops.ts'
+import { kitchenDays } from './ops.ts'
 import { planFor } from './purchasing.ts'
 import { seed } from './seed.ts'
 
@@ -31,8 +31,8 @@ describe.each(DAYS)('seed lancé le %s', (day) => {
     expect(weekend.n).toBe(7)
     const upcoming = db.prepare("SELECT COUNT(*) AS n FROM events WHERE event_date > date('now', '-100 years') AND status IN ('commande','devis') AND event_date >= ?").get(day) as { n: number }
     expect(upcoming.n).toBeGreaterThan(10)
-    expect((db.prepare('SELECT COUNT(*) AS n FROM invoices i JOIN events e ON e.id = i.event_id WHERE e.archived_at IS NULL').get() as { n: number }).n).toBe(1)
-    expect((db.prepare("SELECT COUNT(*) AS n FROM events e WHERE status = 'cloture' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.event_id = e.id)").get() as { n: number }).n).toBe(2)
+    expect((db.prepare('SELECT COUNT(*) AS n FROM invoices i JOIN events e ON e.id = i.event_id WHERE e.archived_at IS NULL').get() as { n: number }).n).toBe(3)
+    expect((db.prepare("SELECT COUNT(*) AS n FROM events e WHERE status = 'cloture' AND EXISTS (SELECT 1 FROM invoices i WHERE i.event_id = e.id AND i.sent_at IS NULL)").get() as { n: number }).n).toBe(2)
   })
 
   it('les ressources sont cohérentes : aucun manque les jours sans forçage, aucune double affectation', () => {
@@ -53,12 +53,13 @@ describe.each(DAYS)('seed lancé le %s', (day) => {
     expect((db.prepare("SELECT COUNT(*) AS n FROM assignments a JOIN events e ON e.id = a.event_id JOIN absences ab ON ab.user_id = a.user_id WHERE ab.status = 'validee' AND ab.type <> 'disponibilite' AND e.event_date BETWEEN ab.start_date AND ab.end_date").get() as { n: number }).n).toBe(0)
   })
 
-  it('V2 : la journée de démonstration est pleine (cuisine, tournée, contrôles, notes, demandes, devis à relancer)', () => {
+  it('V2 : la journée de démonstration est pleine (cuisine, tournée, départs, demandes, relances, incidents)', () => {
     const db = build()
-    expect(new Set(dishesOf(db, day).map((d) => d.status))).toEqual(new Set(['a_faire', 'a_completer', 'fait']))
+    expect(kitchenDays(db, day)[0].dishes.length).toBeGreaterThan(2)
+    expect((db.prepare("SELECT COUNT(*) AS n FROM assignments a JOIN users u ON u.id = a.user_id WHERE u.field_subtype = 'cuisinier'").get() as { n: number }).n).toBe(0) // 6.1
     const tour = db.prepare("SELECT COUNT(*) AS n FROM assignments a JOIN events e ON e.id = a.event_id JOIN users u ON u.id = a.user_id WHERE u.email = 'chauffeur@demo.example.com' AND e.event_date = ?").get(day) as { n: number }
     expect(tour.n).toBe(3)
-    for (const [table, where] of [['kitchen_alerts', 'seen_at IS NULL'], ['event_notes', 'read_at IS NULL'], ['change_requests', "status = 'en_attente'"], ['quote_tracking', `status = 'envoye' AND follow_up_on <= '${day}'`]]) {
+    for (const [table, where] of [['work_shifts', `day = '${day}'`], ['change_requests', "status = 'en_attente'"], ['price_overrides', "status = 'demandee'"], ['events', `status IN ('demande','devis') AND follow_up_on <= '${day}'`], ['events', `event_date = '${day}' AND departure_note IS NOT NULL`], ['event_incidents', '1 = 1']]) {
       expect((db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get() as { n: number }).n, table).toBeGreaterThan(0)
     }
   })

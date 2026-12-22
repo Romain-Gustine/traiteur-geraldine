@@ -10,6 +10,7 @@ import { changeRoutes } from './routes/changes.ts'
 import { clientRoutes } from './routes/clients.ts'
 import { dashboardRoutes } from './routes/dashboard.ts'
 import { kitchenRoutes } from './routes/kitchen.ts'
+import { overrideRoutes } from './routes/overrides.ts'
 import { opsRoutes } from './routes/ops.ts'
 import { revenueRoutes } from './routes/revenue.ts'
 import { settingsRoutes } from './routes/settings.ts'
@@ -45,6 +46,7 @@ export function createApp(db: Db, options: { staticDir?: string } = {}) {
   app.use('/api/absences', absenceRoutes(db))
   app.use('/api/dashboard', dashboardRoutes(db))
   app.use('/api/changes', changeRoutes(db))
+  app.use('/api/overrides', overrideRoutes(db))
   app.use('/api/assignments', assignmentRoutes(db))
   app.use('/api/purchasing', purchasingRoutes(db))
   app.use('/api/reports', reportRoutes(db))
@@ -69,6 +71,7 @@ export function createApp(db: Db, options: { staticDir?: string } = {}) {
     })
   }
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if ((err as { type?: string }).type === 'entity.too.large') return void res.status(413).json({ error: 'Ce fichier est trop lourd (5 Mo au maximum).' })
     console.error(err)
     res.status(500).json({ error: 'Une erreur est survenue côté serveur. Réessayez ; si elle persiste, prévenez l’administrateur.' })
   })

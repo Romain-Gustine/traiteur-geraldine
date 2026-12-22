@@ -19,6 +19,9 @@ export const CLIENTS = [
   ['Laurent', 'Marie', null, '0470 11 22 15'],
 ] as const
 
+// 6.7 : origine de chaque client, dans le même ordre.
+export const CLIENT_SOURCES_SEED = ['client_fidele', 'instagram', 'recommandation', 'client_fidele', 'facebook', 'site_web', 'instagram', 'client_fidele', 'salon', 'facebook', 'site_web', 'recommandation', 'client_fidele', 'site_web', 'instagram'] as const
+
 // [nom, catégorie, unité, prix de vente (€), prix minimum (€)]
 export const PRODUCTS: [string, string, string, number, number][] = [
   ['Assortiment de verrines froides', 'Entrées froides', 'personne', 6.5, 5.2],
@@ -40,9 +43,6 @@ export const PRODUCTS: [string, string, string, number, number][] = [
   ['Forfait service et mise en place', 'Service', 'heure', 38.0, 32.0],
   ['Livraison dans un rayon de 30 km', 'Livraison', 'forfait', 90.0, 75.0],
 ]
-
-// 6.6 : coût de revient FICTIF, un peu sous le prix minimum (la marge est donc toujours positive au prix minimum).
-export const productCost = (min: number): number => Math.round(min * 80) / 100
 
 // Personnel de terrain fictif supplémentaire (en plus des comptes de démonstration), pour que les contrôles de
 // faisabilité et les affectations aient un vrai vivier. Même mot de passe de démonstration que les autres comptes.

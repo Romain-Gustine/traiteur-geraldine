@@ -11,6 +11,7 @@ CREATE TABLE users (
   last_name TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('admin_ceo','commercial','rh_logistique','responsable_cuisine','maitre_hotel','employe_terrain','facturation','responsable_evenementiel')),
   field_subtype TEXT CHECK (field_subtype IN ('chauffeur','cuisinier','serveur','flexi_job')),
+  can_lead INTEGER NOT NULL DEFAULT 0, -- 6.2 : flexi-job habitué à tenir le poste de maître d'hôtel
   created_at TEXT NOT NULL,
   CHECK (role = 'employe_terrain' OR field_subtype IS NULL)
 );
@@ -30,6 +31,7 @@ CREATE TABLE clients (
   company TEXT,
   phone TEXT,
   email TEXT,
+  source TEXT CHECK (source IN ('facebook','instagram','site_web','recommandation','client_fidele','salon','autre')), -- 6.7 : origine du client
   created_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX clients_email_unique ON clients (email);
@@ -70,6 +72,10 @@ CREATE TABLE events (
   service_type TEXT CHECK (service_type IN ('buffet_froid','buffet_chaud','mariage','evenement_entreprise','reception_sur_mesure','livraison')),
   notes TEXT,
   onsite_contact TEXT,             -- US1 : contact sur place (nom et téléphone), utile au terrain
+  follow_up_on TEXT,               -- 6.7 : date de la prochaine relance (prospection ou devis)
+  departed_at TEXT,                -- 6.8 : départ de la cuisine centrale
+  departed_by TEXT REFERENCES users (id),
+  departure_note TEXT,             -- 6.8 : listes incomplètes au moment du départ (avertissement visible)
   archived_at TEXT,                -- dossier terminé rangé dans les archives (toujours consultable)
   created_by TEXT REFERENCES users (id),
   created_at TEXT NOT NULL,
@@ -93,7 +99,8 @@ CREATE INDEX quote_lines_event_idx ON quote_lines (event_id);
 
 CREATE TABLE quote_line_prices (
   quote_line_id TEXT PRIMARY KEY REFERENCES quote_lines (id) ON DELETE CASCADE,
-  unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0)
+  unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+  min_price_cents INTEGER NOT NULL DEFAULT 0 -- 6.3 : minimum en vigueur quand la ligne a été ajoutée ; un nouveau prix ne touche que les futurs devis
 );
 
 -- US4B-3 : dérogations de prix, ligne par ligne. Une dérogation porte sur UN prix précis (price_cents) :
@@ -102,9 +109,11 @@ CREATE TABLE price_overrides (
   id TEXT PRIMARY KEY,
   event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
   quote_line_id TEXT NOT NULL REFERENCES quote_lines (id) ON DELETE CASCADE,
-  status TEXT NOT NULL CHECK (status IN ('demandee','accordee','tombee')),
+  status TEXT NOT NULL CHECK (status IN ('demandee','accordee','refusee','tombee')),
   price_cents INTEGER NOT NULL CHECK (price_cents >= 0),      -- prix demandé, puis accordé
   min_price_cents INTEGER NOT NULL CHECK (min_price_cents >= 0), -- minimum au moment de la demande / de la décision
+  kind TEXT CHECK (kind IN ('cadeau','client_particulier','autre')), -- 6.3 : motif de la demande
+  request_reason TEXT,
   requested_by TEXT REFERENCES users (id),
   requested_at TEXT,
   approved_by TEXT REFERENCES users (id),
@@ -171,7 +180,6 @@ CREATE TABLE critical_items (
 CREATE TABLE event_needs (
   event_id TEXT PRIMARY KEY REFERENCES events (id) ON DELETE CASCADE,
   serveur INTEGER NOT NULL CHECK (serveur >= 0),
-  cuisinier INTEGER NOT NULL CHECK (cuisinier >= 0),
   chauffeur INTEGER NOT NULL CHECK (chauffeur >= 0),
   vehicule INTEGER NOT NULL CHECK (vehicule >= 0),
   customized INTEGER NOT NULL DEFAULT 0,
@@ -205,7 +213,9 @@ CREATE TABLE assignments (
   event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
   user_id TEXT REFERENCES users (id),
   vehicle_id TEXT REFERENCES vehicles (id),
-  role_on_event TEXT CHECK (role_on_event IN ('serveur','cuisinier','chauffeur','maitre_hotel')),
+  role_on_event TEXT CHECK (role_on_event IN ('serveur','chauffeur','maitre_hotel')),
+  start_time TEXT,             -- 6.2 : heures de CETTE personne, encodées par les RH (vides = heures proposées)
+  end_time TEXT,
   forced_reason TEXT,          -- motif du forçage par admin_ceo si un conflit a été passé outre
   created_by TEXT REFERENCES users (id),
   created_at TEXT NOT NULL,
@@ -216,8 +226,22 @@ CREATE UNIQUE INDEX assignments_event_user_unique ON assignments (event_id, user
 CREATE UNIQUE INDEX assignments_event_vehicle_unique ON assignments (event_id, vehicle_id) WHERE vehicle_id IS NOT NULL;
 CREATE INDEX assignments_user_idx ON assignments (user_id);
 
+-- 6.2 : heures du personnel sans événement (cuisiniers fixes, dépôt…). Un flexi-job « cuisinier » est planifié ici, un jour en cuisine.
+CREATE TABLE work_shifts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  place TEXT NOT NULL CHECK (place IN ('cuisine','depot','bureau')),
+  created_by TEXT REFERENCES users (id),
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, day)
+);
+CREATE INDEX work_shifts_day_idx ON work_shifts (day);
+
 -- ===================== US6 : modification d'une commande =====================
--- Paramètres modifiables sans toucher au code (ex. modification_deadline_days = 7, hypothèse tirée du site public).
+-- Paramètres modifiables sans toucher au code (ex. modification_deadline_hours = 24).
 CREATE TABLE settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -230,8 +254,6 @@ CREATE TABLE change_requests (
   requested_by TEXT NOT NULL REFERENCES users (id),
   requested_at TEXT NOT NULL,
   payload TEXT NOT NULL,          -- JSON : le changement demandé (champs et lignes)
-  public_summary TEXT NOT NULL DEFAULT '[]', -- JSON : la même description SANS aucun prix (responsable événementiel)
-  needs_ceo INTEGER NOT NULL DEFAULT 0,      -- 1 = prix sous le minimum ou vente à perte : seul le CEO décide, même en cas de délégation
   summary TEXT NOT NULL,          -- JSON : description lisible (ancienne → nouvelle valeur), prix compris : réservée aux rôles commerciaux
   status TEXT NOT NULL DEFAULT 'en_attente' CHECK (status IN ('en_attente','acceptee','refusee')),
   decided_by TEXT REFERENCES users (id),
@@ -255,7 +277,7 @@ CREATE TABLE invoice_counters (
   last_value INTEGER NOT NULL
 );
 
--- Une facture par événement clôturé. Les lignes sont COPIÉES au moment de l'émission (quantités et prix finaux).
+-- Une facture par événement clôturé, générée automatiquement à la clôture (6.3). Les lignes sont COPIÉES au moment de l'émission (quantités et prix finaux).
 -- Données financières : lues uniquement par les routes réservées à facturation et admin_ceo.
 CREATE TABLE invoices (
   id TEXT PRIMARY KEY,
@@ -268,6 +290,7 @@ CREATE TABLE invoices (
   total_excl_cents INTEGER NOT NULL,
   total_vat_cents INTEGER NOT NULL,
   total_incl_cents INTEGER NOT NULL,
+  sent_at TEXT,                   -- transmise au client par la facturation (avant : « à facturer »)
   exported_at TEXT
 );
 
@@ -291,7 +314,6 @@ CREATE TABLE event_reports (
   event_id TEXT NOT NULL UNIQUE REFERENCES events (id) ON DELETE CASCADE,
   author_id TEXT NOT NULL REFERENCES users (id),
   course TEXT,            -- déroulement
-  incidents TEXT,
   client_remarks TEXT,    -- remarques du client
   gaps TEXT,              -- écarts constatés (quantités, horaires)
   status TEXT NOT NULL DEFAULT 'brouillon' CHECK (status IN ('brouillon','envoye')),
@@ -299,6 +321,30 @@ CREATE TABLE event_reports (
   updated_at TEXT NOT NULL,
   sent_at TEXT
 );
+
+-- 6.5 : incidents ajoutés par le maître d'hôtel ou le responsable événementiel, avec leur nature : les RH et la logistique ne
+-- lisent que ceux qui les concernent (livraison, matériel, personnel).
+CREATE TABLE event_incidents (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('livraison','materiel','personnel','cuisine','client','autre')),
+  body TEXT NOT NULL CHECK (body <> ''),
+  author_id TEXT NOT NULL REFERENCES users (id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX event_incidents_event_idx ON event_incidents (event_id);
+
+-- 6.5 : photos des rapports. Le fichier est sur le disque du serveur ; seul son nom, attribué par le serveur, est en base.
+CREATE TABLE report_photos (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  file TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  added_by TEXT NOT NULL REFERENCES users (id),
+  added_at TEXT NOT NULL
+);
+CREATE INDEX report_photos_event_idx ON report_photos (event_id);
 
 -- ===================== US9 : achats et préparations =====================
 -- Aucun prix dans ces tables : la cuisine ne voit jamais de montant de dossier.
@@ -384,71 +430,32 @@ CREATE TABLE notifications (
 );
 CREATE INDEX notifications_user_idx ON notifications (user_id, read_at, created_at);
 
--- ===================== V2 : retours client du 6 novembre et du 4 décembre =====================
--- 6.6 : coût de revient FICTIF par produit. Table séparée des prix : lue uniquement par les routes réservées à admin_ceo.
-CREATE TABLE product_costs (
-  product_id TEXT PRIMARY KEY REFERENCES products (id) ON DELETE CASCADE,
-  unit_cost_cents INTEGER NOT NULL CHECK (unit_cost_cents >= 0)
-);
-
--- 6.6 : suivi du devis envoyé au client. « À relancer » n'est pas stocké : il se calcule avec follow_up_on.
+-- ===================== V2 : retours du CEO (6 novembre) =====================
+-- 6.7 : suivi du devis envoyé au client. « À relancer » n'est pas stocké : il se calcule avec events.follow_up_on.
 CREATE TABLE quote_tracking (
   event_id TEXT PRIMARY KEY REFERENCES events (id) ON DELETE CASCADE,
   status TEXT NOT NULL CHECK (status IN ('envoye','accepte','refuse')),
   sent_at TEXT,
-  follow_up_on TEXT,               -- AAAA-MM-JJ
   reason TEXT,                     -- motif du refus du client
   updated_by TEXT REFERENCES users (id),
   updated_at TEXT NOT NULL
 );
 
--- 6.5 : propositions calculées, validées par équipe. Une modification qui touche l'équipe repasse la ligne à « a_revalider ».
-CREATE TABLE event_proposals (
-  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
-  domain TEXT NOT NULL CHECK (domain IN ('rh','logistique','cuisine')),
-  status TEXT NOT NULL CHECK (status IN ('validee','a_revalider')),
-  ready_time TEXT,                 -- cuisine : heure à laquelle les plats doivent être prêts
-  validated_by TEXT REFERENCES users (id),
-  validated_at TEXT NOT NULL,
-  PRIMARY KEY (event_id, domain)
-);
-
--- 6.4 : note libre jointe à une commande, à marquer « lue » par la personne désignée.
-CREATE TABLE event_notes (
+-- 6.7 : relances faites, avec ce que le client a répondu.
+CREATE TABLE follow_ups (
   id TEXT PRIMARY KEY,
   event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
-  body TEXT NOT NULL CHECK (body <> ''),
-  author_id TEXT REFERENCES users (id),
-  reader_id TEXT NOT NULL REFERENCES users (id),
-  created_at TEXT NOT NULL,
-  read_at TEXT
+  note TEXT NOT NULL,
+  next_on TEXT,
+  by_id TEXT REFERENCES users (id),
+  at TEXT NOT NULL
 );
-CREATE INDEX event_notes_event_idx ON event_notes (event_id);
+CREATE INDEX follow_ups_event_idx ON follow_ups (event_id);
 
--- 6.2 : plats faits. La quantité est mémorisée : si la commande augmente ensuite, il reste la différence à produire.
-CREATE TABLE kitchen_done (
-  day TEXT NOT NULL,
-  product_id TEXT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
-  quantity REAL NOT NULL,
-  done_by TEXT REFERENCES users (id),
-  done_at TEXT NOT NULL,
-  PRIMARY KEY (day, product_id)
-);
-
--- 6.2 : modifications qui concernent la cuisine, affichées en grand sur la tablette jusqu'à ce qu'elles soient vues.
-CREATE TABLE kitchen_alerts (
-  id TEXT PRIMARY KEY,
-  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
-  lines TEXT NOT NULL,             -- JSON : textes sans aucun prix
-  created_at TEXT NOT NULL,
-  seen_by TEXT REFERENCES users (id),
-  seen_at TEXT
-);
-
--- 6.7 : contrôles avant départ. La case vaut pour une quantité précise : si elle change, la ligne est à revérifier.
+-- 6.8 : contrôles au moment du départ. La case vaut pour une quantité précise : si elle change, la ligne est à revérifier.
 CREATE TABLE checklist_marks (
   event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
-  list TEXT NOT NULL CHECK (list IN ('logistique','cuisine')),
+  list TEXT NOT NULL CHECK (list IN ('cuisine','materiel')),
   item_key TEXT NOT NULL,
   quantity REAL NOT NULL,
   checked_by TEXT REFERENCES users (id),

@@ -122,7 +122,7 @@ describe('US4A : forçage par le CEO', () => {
     await t.call('POST', `/api/events/${e.id}/lines`, { productId: product.id, quantity: 1000, unitPrice: 10 }, commercial) // minimum 19,50 €
     const r = await t.call('POST', `/api/events/${e.id}/validate`, { forceFeasibility: true, justification: 'Je force tout' }, admin)
     expect(r.status).toBe(422)
-    expect(r.body.blockers.map((b: any) => b.check).sort()).toEqual(['horaires', 'prix_minimum', 'vente_a_perte'])
+    expect(r.body.blockers.map((b: any) => b.check).sort()).toEqual(['horaires', 'prix_minimum'])
   })
 })
 
@@ -131,9 +131,9 @@ describe('US4A : besoins du dossier (modifiables par le commercial)', () => {
     const id = await devis('2027-09-10', 100)
     const n = (await t.call('GET', `/api/events/${id}/needs`, undefined, commercial)).body
     expect(n.stored).toBe(false)
-    expect(n.needs).toEqual({ serveur: 4, cuisinier: 3, chauffeur: 1, vehicule: 1 })
+    expect(n.needs).toEqual({ serveur: 4, chauffeur: 1, vehicule: 1 })
     const chaises = n.items.find((i: any) => i.name === 'Chaises')
-    const r = await t.call('PUT', `/api/events/${id}/needs`, { needs: { serveur: 6, cuisinier: 3, chauffeur: 1, vehicule: 1 }, items: [{ itemId: chaises.id, quantity: 100 }] }, commercial)
+    const r = await t.call('PUT', `/api/events/${id}/needs`, { needs: { serveur: 6, chauffeur: 1, vehicule: 1 }, items: [{ itemId: chaises.id, quantity: 100 }] }, commercial)
     expect(r.status).toBe(200)
     expect(r.body).toMatchObject({ stored: true, customized: true, needs: { serveur: 6 } })
     expect(r.body.items.find((i: any) => i.name === 'Chaises').quantity).toBe(100)
@@ -142,7 +142,7 @@ describe('US4A : besoins du dossier (modifiables par le commercial)', () => {
   })
   it('refuse des besoins invalides (422)', async () => {
     const id = await devis('2027-09-11', 50)
-    expect((await t.call('PUT', `/api/events/${id}/needs`, { needs: { serveur: -1, cuisinier: 1, chauffeur: 1, vehicule: 1 } }, commercial)).status).toBe(422)
+    expect((await t.call('PUT', `/api/events/${id}/needs`, { needs: { serveur: -1, chauffeur: 1, vehicule: 1 } }, commercial)).status).toBe(422)
   })
 })
 
@@ -152,7 +152,7 @@ describe('US4A : droits d’accès aux routes de besoins et de faisabilité', ()
     const id = (t.db.prepare("SELECT id FROM events WHERE status = 'devis' LIMIT 1").get() as { id: string }).id
     for (const [method, path, body] of [
       ['GET', `/api/events/${id}/needs`, undefined],
-      ['PUT', `/api/events/${id}/needs`, { needs: { serveur: 1, cuisinier: 1, chauffeur: 1, vehicule: 1 } }],
+      ['PUT', `/api/events/${id}/needs`, { needs: { serveur: 1, chauffeur: 1, vehicule: 1 } }],
       ['GET', `/api/events/${id}/feasibility`, undefined],
       ['POST', `/api/events/${id}/validate`, { forceFeasibility: true, justification: 'x' }],
     ] as const) {

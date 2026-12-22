@@ -102,10 +102,13 @@ describe('US10 : indicateurs en tête (KPI)', () => {
   })
 })
 
-describe('US10 : droits d’accès, aucune donnée financière', () => {
-  it('aucun montant ni prix dans la réponse', async () => {
-    const r = await t.call('GET', '/api/dashboard', undefined, admin)
-    expect(r.raw).not.toMatch(/price|Price|prix|montant|€|unit_price|marge/)
+describe('6.4 : les chiffres d’abord, pour le CEO seul', () => {
+  it('chiffre d’affaires de chaque jour et total de la semaine', async () => {
+    const { revenue } = await week()
+    expect(revenue.days).toHaveLength(7)
+    expect(revenue.total).toBeCloseTo(revenue.days.reduce((s: number, d: any) => s + d.amount, 0), 2)
+    expect(revenue.today).toBe(revenue.days.find((d: any) => d.date === todayIso()).amount)
+    expect(revenue.today).toBeGreaterThan(0)
   })
   it.each(ALL_ROLES.filter(([role]) => role !== 'admin_ceo'))('%s : 403', async (role, sub) => {
     const cookie = await t.loginAs(t.emailOf(role, sub))

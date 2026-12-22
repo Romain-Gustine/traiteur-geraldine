@@ -39,7 +39,7 @@ describe('US7 : consultation (rh_logistique et admin_ceo)', () => {
     expect(r.status).toBe(200)
     expect(r.body.length).toBeGreaterThan(8)
     const some = r.body.find((e: any) => !e.complete)
-    expect(some.coverage.map((c: any) => c.kind)).toEqual(['serveur', 'cuisinier', 'chauffeur', 'vehicule'])
+    expect(some.coverage.map((c: any) => c.kind)).toEqual(['serveur', 'chauffeur', 'vehicule'])
     expect(r.body.some((e: any) => e.complete)).toBe(true)
   })
 
@@ -58,7 +58,7 @@ describe('US7 : consultation (rh_logistique et admin_ceo)', () => {
     expect(d.absences.some((a: any) => a.userId === abs.user_id)).toBe(true)
     const person = d.candidates.find((c: any) => c.id === abs.user_id)
     expect(person.conflicts.some((c: any) => c.kind === 'absence')).toBe(true)
-    expect(d.candidates.every((c: any) => c.role === 'employe_terrain' || c.role === 'maitre_hotel')).toBe(true)
+    expect(d.candidates.every((c: any) => (c.role === 'employe_terrain' && c.fieldSubtype !== 'cuisinier') || c.role === 'maitre_hotel')).toBe(true)
     expect(d.vehicles).toHaveLength(4)
   })
 })
@@ -109,7 +109,7 @@ describe('US7 : affecter, conflits et forçage', () => {
     const conflict = await t.call('POST', `/api/assignments/events/${b}`, { userId: luc }, rh)
     expect(conflict.status).toBe(409)
     expect(conflict.body.conflicts[0]).toMatchObject({ kind: 'deja_affecte' })
-    expect(conflict.body.error).toContain('Déjà affecté')
+    expect(conflict.body.error).toContain('Déjà pris')
     expect((await t.call('POST', `/api/assignments/events/${c}`, { userId: luc }, rh)).status).toBe(201)
     // véhicule : idem
     const v = (t.db.prepare('SELECT id FROM vehicles LIMIT 1').get() as { id: string }).id
@@ -120,13 +120,13 @@ describe('US7 : affecter, conflits et forçage', () => {
   it('le RH ne peut pas forcer (403) ; l’admin force avec un motif tracé', async () => {
     const a = await freshOrdered('2027-10-07', '12:00', '16:00')
     const b = await freshOrdered('2027-10-07', '14:00', '18:00')
-    const cuisinier = userId(t.emailOf('employe_terrain', 'cuisinier'))
-    await t.call('POST', `/api/assignments/events/${a}`, { userId: cuisinier }, rh)
-    const asRh = await t.call('POST', `/api/assignments/events/${b}`, { userId: cuisinier, forceReason: 'Je force' }, rh)
+    const serveur = userId('serveur2@demo.example.com')
+    await t.call('POST', `/api/assignments/events/${a}`, { userId: serveur }, rh)
+    const asRh = await t.call('POST', `/api/assignments/events/${b}`, { userId: serveur, forceReason: 'Je force' }, rh)
     expect(asRh.status).toBe(403)
-    const asAdmin = await t.call('POST', `/api/assignments/events/${b}`, { userId: cuisinier, forceReason: 'Remplacement urgent, accord du client' }, admin)
+    const asAdmin = await t.call('POST', `/api/assignments/events/${b}`, { userId: serveur, forceReason: 'Remplacement urgent, accord du client' }, admin)
     expect(asAdmin.status).toBe(201)
-    const row = t.db.prepare('SELECT forced_reason FROM assignments WHERE event_id = ? AND user_id = ?').get(b, cuisinier) as { forced_reason: string }
+    const row = t.db.prepare('SELECT forced_reason FROM assignments WHERE event_id = ? AND user_id = ?').get(b, serveur) as { forced_reason: string }
     expect(row.forced_reason).toContain('Remplacement urgent')
     const history = (await t.call('GET', `/api/events/${b}/history`, undefined, admin)).body as any[]
     expect(history.some((h) => h.field === 'affectation' && h.newValue.includes('FORCÉ') && h.changedBy === 'Marc Lambert')).toBe(true)
@@ -143,6 +143,47 @@ describe('US7 : affecter, conflits et forçage', () => {
     const blocked = await t.call('POST', `/api/assignments/events/${ev}`, { userId: serveur }, rh)
     expect(blocked.status).toBe(409)
     expect(blocked.body.conflicts[0].kind).toBe('absence')
+    // 6.2 : aucun forçage, même par le CEO avec un motif.
+    const ceo = await t.call('POST', `/api/assignments/events/${ev}`, { userId: serveur, forceReason: 'J’insiste' }, admin)
+    expect(ceo.status).toBe(409)
+    expect(ceo.body.firm).toBe(true)
+    expect((await t.call('POST', '/api/assignments/shifts', { userId: serveur, day: '2027-10-08', start: '08:00', end: '16:00', place: 'depot' }, admin)).status).toBe(409)
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM assignments WHERE event_id = ? AND user_id = ?').get(ev, serveur)).toEqual({ n: 0 })
+  })
+
+  it('6.1 : un cuisinier ne se rattache à aucun événement, même par le CEO ; il se planifie en cuisine', async () => {
+    const ev = await freshOrdered('2027-10-11')
+    const cook = userId(t.emailOf('employe_terrain', 'cuisinier'))
+    for (const body of [{ userId: cook }, { userId: cook, roleOnEvent: 'cuisinier' }, { userId: cook, roleOnEvent: 'serveur', forceReason: 'Renfort' }]) expect((await t.call('POST', `/api/assignments/events/${ev}`, body, admin)).status).toBe(422)
+    expect(() => t.db.prepare("INSERT INTO assignments (id, event_id, user_id, role_on_event, created_by, created_at) VALUES ('x', ?, ?, 'cuisinier', ?, '2027-01-01')").run(ev, cook, cook)).toThrow() // la base le refuse aussi
+    expect((await t.call('GET', `/api/assignments/events/${ev}`, undefined, rh)).body.candidates.some((c: any) => c.fieldSubtype === 'cuisinier')).toBe(false)
+    const shift = (place: string, start = '07:00') => t.call('POST', '/api/assignments/shifts', { userId: cook, day: '2027-10-11', start, end: '15:00', place }, rh)
+    expect((await shift('depot')).status).toBe(422)
+    expect((await shift('cuisine', '7h')).status).toBe(422)
+    expect((await shift('cuisine')).status).toBe(201)
+    const me = (await t.call('GET', '/api/assignments/day?day=2027-10-11', undefined, rh)).body.people.find((p: any) => p.id === cook)
+    expect(me).toMatchObject({ events: [], shift: { start: '07:00', end: '15:00', place: 'cuisine' } })
+  })
+
+  it('6.2 : un flexi-job « cuisinier » se planifie en cuisine un jour de disponibilité, pas sur un événement', async () => {
+    const flexi = userId('flexi2@demo.example.com')
+    const send = () => t.call('POST', '/api/assignments/shifts', { userId: flexi, day: '2027-10-12', start: '08:00', end: '16:00', place: 'cuisine' }, rh)
+    expect((await send()).status).toBe(409) // pas de disponibilité validée
+    t.db.prepare("INSERT INTO absences (id, user_id, start_date, end_date, type, status, created_at) VALUES (?,?,'2027-10-12','2027-10-12','disponibilite','validee','2027-01-01')").run(crypto.randomUUID(), flexi)
+    expect((await send()).status).toBe(201)
+    const ev = await freshOrdered('2027-10-12')
+    expect((await t.call('POST', `/api/assignments/events/${ev}`, { userId: flexi, roleOnEvent: 'cuisinier' }, rh)).status).toBe(422)
+    expect((await t.call('POST', `/api/assignments/events/${ev}`, { userId: flexi, roleOnEvent: 'maitre_hotel' }, rh)).status).toBe(422) // pas habitué à ce poste
+    expect((await t.call('POST', `/api/assignments/events/${ev}`, { userId: flexi, roleOnEvent: 'serveur' }, rh)).status).toBe(409) // déjà pris en cuisine
+  })
+
+  it('6.2 : les RH encodent les heures d’une personne affectée ; elle les voit dans son planning', async () => {
+    const ev = await freshOrdered('2027-10-13')
+    const hugo = userId(t.emailOf('employe_terrain', 'serveur'))
+    const { id } = (await t.call('POST', `/api/assignments/events/${ev}`, { userId: hugo }, rh)).body
+    expect((await t.call('PUT', `/api/assignments/hours/${id}`, { start: '10:30', end: '10:30' }, rh)).status).toBe(422)
+    expect((await t.call('PUT', `/api/assignments/hours/${id}`, { start: '10:30', end: '17:15' }, rh)).status).toBe(200)
+    expect((await t.call('GET', '/api/assignments/day?day=2027-10-13', undefined, rh)).body.people.find((p: any) => p.id === hugo).events[0]).toMatchObject({ start: '10:30', end: '17:15', encoded: true })
   })
 
   it('retirer une affectation ; un dossier au statut Devis n’est pas affectable', async () => {
@@ -159,7 +200,7 @@ describe('US7 : affecter, conflits et forçage', () => {
     expect(r.status).toBe(200)
     expect(r.body.days).toHaveLength(7)
     const events = r.body.days.flatMap((d: any) => d.events)
-    for (const e of events) expect(e.coverage).toHaveLength(4)
+    for (const e of events) expect(e.coverage).toHaveLength(3)
     const busy = t.db.prepare("SELECT MIN(event_date) AS d FROM events WHERE status = 'commande'").get() as { d: string }
     const week = (await t.call('GET', `/api/assignments/week?start=${busy.d}`, undefined, rh)).body
     const planned = week.days.flatMap((d: any) => d.events).filter((e: any) => e.people.length > 0)
@@ -178,6 +219,10 @@ describe('US7 : droits d’accès', () => {
       ['POST', `/api/assignments/events/${id}`, { userId: 'x' }],
       ['DELETE', '/api/assignments/x', undefined],
       ['GET', '/api/assignments/week', undefined],
+      ['GET', '/api/assignments/day', undefined],
+      ['PUT', '/api/assignments/hours/x', { start: '08:00', end: '10:00' }],
+      ['POST', '/api/assignments/shifts', {}],
+      ['DELETE', '/api/assignments/shifts/x', undefined],
     ] as const) {
       const r = await t.call(method, path, body, cookie)
       expect(r.status, `${method} ${path}`).toBe(403)

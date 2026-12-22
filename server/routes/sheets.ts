@@ -6,11 +6,13 @@ import type { Db } from '../db.ts'
 import { nowIso } from '../db.ts'
 import { assignmentsOf, getEvent, menuOf, titleOf, type EventRow } from '../eventData.ts'
 import { notify, usersWithRole } from '../notify.ts'
+import { issueInvoice } from '../invoicing.ts'
+import { departureOf } from '../ops.ts'
 import { audit } from '../repo.ts'
 
 const VISIBLE = ['commande', 'en_cours', 'cloture']
 
-// US1 : fiche événement simplifiée, en LECTURE SEULE. La requête ne lit jamais les tables de prix
+// US1 : fiche événement simplifiée, en LECTURE SEULE, mise à jour en temps réel. La requête ne lit jamais les tables de prix
 // (quote_line_prices, product_prices) : aucun champ financier n'existe dans la réponse, pour aucun rôle.
 // Les employés de terrain ne voient que les fiches des événements où ils sont affectés.
 export function sheetRoutes(db: Db) {
@@ -25,6 +27,12 @@ export function sheetRoutes(db: Db) {
     const e = getEvent(db, String(req.params.id))
     if (!e || !VISIBLE.includes(e.status)) {
       res.status(404).json({ error: 'Cette fiche est introuvable : l’événement n’est pas encore commandé.' })
+      return null
+    }
+    // 6.1 et 6.6 : un cuisinier ne voit aucun événement ; pour un chauffeur, un événement est une livraison (« Ma tournée du jour »).
+    const drives = () => Boolean(db.prepare("SELECT 1 FROM assignments WHERE event_id = ? AND user_id = ? AND role_on_event = 'chauffeur'").get(e.id, req.user!.id))
+    if (req.user!.fieldSubtype === 'cuisinier' || req.user!.fieldSubtype === 'chauffeur' || (req.user!.fieldSubtype === 'flexi_job' && drives())) {
+      res.status(403).json({ error: 'La fiche d’un événement est réservée à l’équipe présente sur place.' })
       return null
     }
     if (req.user!.role === 'employe_terrain' && !isAssigned(req.user!.id, e.id)) {
@@ -62,6 +70,7 @@ export function sheetRoutes(db: Db) {
       menu: menuOf(db, e.id),
       staff: a.filter((x) => x.userId).map((x) => ({ name: x.name!, role: x.role! })),
       vehicles: a.filter((x) => x.vehicleId).map((x) => ({ name: x.vehicleName!, plate: x.plate! })),
+      departure: { time: departureOf(db, e.start_time), departedAt: e.departed_at, note: e.departure_note },
       actions: actionsFor(e, req),
     })
   })
@@ -79,7 +88,7 @@ export function sheetRoutes(db: Db) {
     res.json({ ok: true, status: 'en_cours' })
   })
 
-  // Clôturer l'événement (En cours → Clôturé) : il apparaît alors dans « À facturer » (US8).
+  // Clôturer l'événement (En cours → Clôturé) : la facture est générée dans la même transaction (6.3) et apparaît dans « À facturer ».
   r.post('/:id/close', (req, res) => {
     const e = readable(req, res)
     if (!e) return
@@ -88,7 +97,8 @@ export function sheetRoutes(db: Db) {
     db.transaction(() => {
       db.prepare("UPDATE events SET status = 'cloture', updated_at = ? WHERE id = ?").run(nowIso(), e.id)
       audit(db, 'events', e.id, e.id, 'status', 'en_cours', 'cloture', req.user!.id)
-      notify(db, usersWithRole(db, 'facturation'), e.id, 'cloture', `À facturer : ${e.reference}`, [`${titleOf(db, e)} est clôturé : le dossier est prêt à être facturé.`])
+      const inv = issueInvoice(db, e, req.user!.id)
+      notify(db, usersWithRole(db, 'facturation'), e.id, 'cloture', `À facturer : ${e.reference}`, [`${titleOf(db, e)} est clôturé : la facture ${inv?.number ?? ''} est prête à être transmise.`])
     })()
     res.json({ ok: true, status: 'cloture' })
   })

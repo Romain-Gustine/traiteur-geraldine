@@ -8,6 +8,12 @@ export type PriceOverride = {
   price: number // prix (€) pour lequel la dérogation est demandée ou accordée
 }
 
+// 6.3 : motifs d'une dérogation, demandée depuis la ligne du devis et accordée par le CEO seul.
+export const OVERRIDE_KINDS = ['cadeau', 'client_particulier', 'autre'] as const
+export type OverrideKind = (typeof OVERRIDE_KINDS)[number]
+export const OVERRIDE_KIND_LABELS: Record<OverrideKind, string> = { cadeau: 'Cadeau au client', client_particulier: 'Client particulier', autre: 'Autre raison' }
+export const isOverrideKind = (v: unknown): v is OverrideKind => (OVERRIDE_KINDS as readonly unknown[]).includes(v)
+
 export type PricedLine = {
   id: string
   label: string
@@ -43,5 +49,4 @@ export function linePriceStatus(line: PricedLine): LinePriceStatus {
 export const isBlockingStatus = (s: LinePriceStatus): boolean => s === 'below_min' || s === 'requested'
 
 // US4B-3 : une dérogation ne peut être demandée ou accordée que pour une ligne réellement sous le minimum.
-// 6.6 : une ligne offerte (0 €) demande toujours l'accord du CEO, même si le prix minimum est à 0.
-export const isBelowMin = (line: Pick<PricedLine, 'unitPrice' | 'minPrice'>): boolean => toCents(line.unitPrice) < toCents(line.minPrice) || toCents(line.unitPrice) === 0
+export const isBelowMin = (line: Pick<PricedLine, 'unitPrice' | 'minPrice'>): boolean => toCents(line.unitPrice) < toCents(line.minPrice)

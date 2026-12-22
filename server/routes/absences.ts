@@ -4,7 +4,8 @@ import { formatDayMonth } from '../../src/domain/format.ts'
 import { ALL_ROLES, HR, requireRole } from '../auth.ts'
 import type { Db } from '../db.ts'
 import { newId, nowIso } from '../db.ts'
-import { notify } from '../notify.ts'
+import { notify, usersWithRole } from '../notify.ts'
+import { audit } from '../repo.ts'
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
 
@@ -28,6 +29,20 @@ export function absenceRoutes(db: Db) {
     onBehalf: a.requested_by !== null && a.requested_by !== a.user_id, createdAt: a.created_at, decidedAt: a.decided_at, decisionReason: a.decision_reason,
   })
   const userOf = (id: string) => db.prepare('SELECT id, first_name, last_name, role, field_subtype FROM users WHERE id = ?').get(id) as { id: string; first_name: string; last_name: string; role: string; field_subtype: string | null } | undefined
+
+  // 6.2 : blocage ferme. Dès qu'un congé est validé, la personne quitte les affectations et les jours planifiés de la période ;
+  // les RH sont prévenues de ce qu'il faut remplacer.
+  const release = (p: { userId: string; name: string; from: string; to: string }, actorId: string): string[] => {
+    const taken = db.prepare("SELECT s.id, s.event_id, s.role_on_event, e.reference, e.event_date FROM assignments s JOIN events e ON e.id = s.event_id WHERE s.user_id = ? AND e.status IN ('commande','en_cours') AND e.event_date BETWEEN ? AND ? ORDER BY e.event_date").all(p.userId, p.from, p.to) as { id: string; event_id: string; role_on_event: string; reference: string; event_date: string }[]
+    for (const a of taken) {
+      db.prepare('DELETE FROM assignments WHERE id = ?').run(a.id)
+      audit(db, 'assignments', a.id, a.event_id, 'affectation', `${p.name} (${a.role_on_event})`, 'retirée : congé validé', actorId)
+    }
+    db.prepare('DELETE FROM work_shifts WHERE user_id = ? AND day BETWEEN ? AND ?').run(p.userId, p.from, p.to)
+    const lines = taken.map((a) => `${p.name} a été retiré(e) de ${a.reference} le ${formatDayMonth(a.event_date)} : remplacez cette personne.`)
+    if (lines.length > 0) notify(db, usersWithRole(db, 'rh_logistique'), null, 'remplacement', 'Personne à remplacer', lines)
+    return lines
+  }
 
   // Mes demandes.
   r.get('/mine', (req, res) => {
@@ -57,6 +72,7 @@ export function absenceRoutes(db: Db) {
       db.prepare(
         'INSERT INTO absences (id, user_id, start_date, end_date, type, status, comment, requested_by, created_at, decided_by, decided_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       ).run(id, target.id, input.startDate, input.endDate, input.type, onBehalf ? 'validee' : 'demandee', input.comment, req.user!.id, now, onBehalf ? req.user!.id : null, onBehalf ? now : null)
+      if (onBehalf && input.type !== 'disponibilite') release({ userId: target.id, name: `${target.first_name} ${target.last_name}`, from: input.startDate, to: input.endDate }, req.user!.id)
       if (onBehalf) notify(db, [target.id], null, 'absence', 'Absence enregistrée par les RH', [`Une absence a été encodée pour vous du ${formatDayMonth(input.startDate)} au ${formatDayMonth(input.endDate)} (${input.type}).`])
       else {
         const hr = (db.prepare("SELECT id FROM users WHERE role = 'rh_logistique'").all() as { id: string }[]).map((x) => x.id)
@@ -98,19 +114,16 @@ export function absenceRoutes(db: Db) {
     const reason = str(req.body?.reason)
     if (status === 'refusee' && !reason) return void res.status(422).json({ error: 'Indiquez le motif du refus : il sera transmis à l’employé.' })
     if ((reason ?? '').length > 500) return void res.status(422).json({ error: 'Le motif est trop long (500 caractères au maximum).' })
-    // Une absence validée par-dessus une affectation existante est signalée aux RH (jamais cachée).
-    const conflicts =
-      status === 'validee' && a.type !== 'disponibilite'
-        ? (db.prepare("SELECT e.reference, e.event_date FROM assignments s JOIN events e ON e.id = s.event_id WHERE s.user_id = ? AND e.status IN ('commande','en_cours') AND e.event_date BETWEEN ? AND ? ORDER BY e.event_date").all(a.user_id, a.start_date, a.end_date) as { reference: string; event_date: string }[])
-        : []
+    let warnings: string[] = []
     db.transaction(() => {
       db.prepare('UPDATE absences SET status = ?, decided_by = ?, decided_at = ?, decision_reason = ? WHERE id = ?').run(status, req.user!.id, nowIso(), reason, a.id)
+      if (status === 'validee' && a.type !== 'disponibilite') warnings = release({ userId: a.user_id, name: `${a.first_name} ${a.last_name}`, from: a.start_date, to: a.end_date }, req.user!.id)
       notify(db, [a.user_id], null, 'absence', status === 'validee' ? 'Absence validée' : 'Absence refusée', [
         `Votre demande du ${formatDayMonth(a.start_date)} au ${formatDayMonth(a.end_date)} a été ${status === 'validee' ? 'validée' : 'refusée'}.`,
         ...(reason ? [`Motif : ${reason}`] : []),
       ])
     })()
-    res.json({ ok: true, warnings: conflicts.map((c) => `${a.first_name} ${a.last_name} est déjà affecté(e) à ${c.reference} le ${formatDayMonth(c.event_date)} : retirez l’affectation ou remplacez la personne.`) })
+    res.json({ ok: true, warnings })
   }
   r.post('/:id/validate', hr, (req, res) => decide(req, res, 'validee'))
   r.post('/:id/refuse', hr, (req, res) => decide(req, res, 'refusee'))

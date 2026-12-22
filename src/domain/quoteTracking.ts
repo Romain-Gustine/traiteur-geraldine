@@ -1,4 +1,4 @@
-// 6.6 : suivi d'un devis envoyé au client : Envoyé, Accepté, Refusé, À relancer (avec une date de relance).
+// 6.7 : tunnel de vente (prospection, devis, commande), avec relances et date de relance.
 import { addDays } from './dates'
 import { formatDayMonth } from './format'
 
@@ -15,6 +15,9 @@ export function quoteState(t: QuoteTracking, today: string): QuoteState {
   if (t.status === 'envoye' && t.followUpOn && t.followUpOn <= today) return 'a_relancer'
   return t.status
 }
+
+// Une relance est due en prospection comme au stade du devis, dès que sa date est atteinte.
+export const isFollowUpDue = (status: string, followUpOn: string | null, today: string): boolean => (status === 'demande' || status === 'devis') && followUpOn !== null && followUpOn <= today
 
 export function describeTracking(t: QuoteTracking, today: string): string {
   const s = quoteState(t, today)

@@ -35,9 +35,9 @@ export function nextInvoiceNumber(db: Db, now: Date = new Date()): string {
   return formatInvoiceNumber(year, (db.prepare('SELECT last_value FROM invoice_counters WHERE year = ?').get(year) as { last_value: number }).last_value)
 }
 
-export type InvoiceRow = { id: string; event_id: string; number: string; issued_on: string; created_at: string; customer: string; total_excl_cents: number; total_vat_cents: number; total_incl_cents: number; exported_at: string | null }
+export type InvoiceRow = { id: string; event_id: string; number: string; issued_on: string; created_at: string; customer: string; total_excl_cents: number; total_vat_cents: number; total_incl_cents: number; sent_at: string | null; exported_at: string | null }
 
-// Émet la facture d'un dossier clôturé : numéro attribué ICI (jamais par le navigateur), lignes copiées, historique écrit
+// 6.3 : génère la facture d'un dossier au moment de sa clôture : numéro attribué ICI (jamais par le navigateur), lignes copiées, historique écrit
 // dans la même transaction. Renvoie null si le dossier est déjà facturé.
 export function issueInvoice(db: Db, event: { id: string; reference: string; client_id: string | null }, userId: string | null, issuedOn: string = todayIso()): InvoiceRow | null {
   return db.transaction(() => {
@@ -51,7 +51,7 @@ export function issueInvoice(db: Db, event: { id: string; reference: string; cli
     totals.lines.forEach((l, i) =>
       db.prepare('INSERT INTO invoice_lines (id, invoice_id, position, label, category, quantity, unit_price_cents, vat_rate, total_cents) VALUES (?,?,?,?,?,?,?,?,?)').run(newId(), id, i, l.label, l.category, l.quantity, l.unitPriceCents, l.vatRate, l.totalCents),
     )
-    audit(db, 'invoices', id, event.id, 'facturation', null, `facturé : ${number}`, userId)
+    audit(db, 'invoices', id, event.id, 'facturation', null, `générée : ${number}`, userId)
     return db.prepare('SELECT * FROM invoices WHERE id = ?').get(id) as InvoiceRow
   })()
 }

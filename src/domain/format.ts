@@ -62,3 +62,12 @@ export function formatWeekdayShort(iso: string): string {
 export function formatQuantity(n: number): string {
   return new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 2 }).format(n)
 }
+
+// Date et heure locales à Bruxelles : « AAAA-MM-JJTHH:MM » (délai de modification en heures, 6.3).
+export function nowLocal(now: Date = new Date()): string {
+  const time = new Intl.DateTimeFormat('fr-BE', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
+  return `${todayIso(now)}T${time}`
+}
+
+// « 16:42 » : heure locale d'un instant enregistré par le serveur (UTC).
+export const formatClock = (iso: string): string => new Intl.DateTimeFormat('fr-BE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TIME_ZONE }).format(new Date(iso))

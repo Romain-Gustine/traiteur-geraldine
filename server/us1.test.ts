@@ -38,7 +38,7 @@ describe('US1 : contenu de la fiche', () => {
 })
 
 describe('US1 : jamais de donnée financière, pour aucun rôle', () => {
-  it.each(ALL_ROLES)('%s %s : aucun champ de prix, de montant ou de marge', async (role, sub) => {
+  it.each([...ALL_ROLES.filter(([r]) => r !== 'employe_terrain'), ['employe_terrain', 'serveur'] as const])('%s %s : aucun champ de prix, de montant ou de marge', async (role, sub) => {
     const cookie = await t.loginAs(t.emailOf(role, sub))
     const events = t.db.prepare("SELECT id FROM events WHERE status IN ('commande','en_cours','cloture')").all() as { id: string }[]
     // Un employé terrain ne lit que les fiches où il est affecté : on teste celle qui le concerne.
@@ -53,6 +53,12 @@ describe('US1 : jamais de donnée financière, pour aucun rôle', () => {
 })
 
 describe('US1 : accès selon le rôle', () => {
+  it('6.1 et 6.6 : ni cuisinier ni chauffeur n’ouvrent la fiche d’un événement, même affectés', async () => {
+    for (const sub of ['cuisinier', 'chauffeur']) {
+      const cookie = await t.loginAs(t.emailOf('employe_terrain', sub))
+      for (const e of t.db.prepare("SELECT id FROM events WHERE status IN ('commande','en_cours')").all() as { id: string }[]) expect((await t.call('GET', `/api/sheets/${e.id}`, undefined, cookie)).status).toBe(403)
+    }
+  })
   it('un employé de terrain ne voit que les fiches des événements où il est affecté', async () => {
     const cookie = await t.loginAs(t.emailOf('employe_terrain', 'serveur'))
     const hugo = userId(t.emailOf('employe_terrain', 'serveur'))

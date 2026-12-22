@@ -35,7 +35,7 @@ function coverageIndicator(lines: readonly CoverageLine[], daysBefore: number): 
   return { level, text: LEVEL_TEXT[level], reason: `Incomplet ${dayLabel(daysBefore)} — ${joinLines(missing)}` }
 }
 
-// US10-2 : personnel = serveurs, cuisiniers et chauffeurs affectés par rapport au besoin.
+// US10-2 : personnel = serveurs et chauffeurs affectés par rapport au besoin.
 export const staffIndicator = (coverage: readonly CoverageLine[], daysBefore: number): Indicator => coverageIndicator(coverage.filter((l) => l.kind !== 'vehicule'), daysBefore)
 // US10-2 : véhicules affectés par rapport au besoin.
 export const vehicleIndicator = (coverage: readonly CoverageLine[], daysBefore: number): Indicator => coverageIndicator(coverage.filter((l) => l.kind === 'vehicule'), daysBefore)

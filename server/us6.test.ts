@@ -1,4 +1,4 @@
-// US6 : modification d'une commande à la dernière minute (date limite J-7, demande en attente, notifications, historique).
+// US6 : modification d'une commande à la dernière minute (limite de 24 h, demande en attente, notifications, historique).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addDays } from '../src/domain/dates.ts'
 import { todayIso } from '../src/domain/format.ts'
@@ -22,11 +22,11 @@ afterAll(() => t.close())
 
 const userId = (email: string) => (t.db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: string }).id
 const FAR = (offset = 0) => addDays(todayIso(), 25 + offset) // dates distinctes : les affectations d'un test ne gênent pas les autres
-const NEAR = () => addDays(todayIso(), 3)
+const NEAR = () => todayIso() // après la limite de 24 h, quelle que soit l'heure du test
 const linesOf = async (id: string) => (await t.call('GET', `/api/events/${id}/lines`, undefined, commercial)).body as any[]
 const notifsOf = (email: string, eventId: string) => t.db.prepare('SELECT title, body FROM notifications WHERE user_id = ? AND event_id = ? ORDER BY created_at').all(userId(email), eventId) as { title: string; body: string }[]
 
-describe('US6 : modification directe (jusqu’à J-7)', () => {
+describe('US6 : modification directe (jusqu’à 24 h avant)', () => {
   it('applique les changements sur la fiche, une seule fois : le planning et la fiche lisent la même valeur', async () => {
     const id = await createOrderedEvent(t, FAR(1), { start: '15:00', end: '20:00', guests: 40 })
     expect((await t.call('POST', `/api/assignments/events/${id}`, { userId: userId(t.emailOf('employe_terrain', 'serveur')) }, rh)).status).toBe(201)
@@ -50,9 +50,9 @@ describe('US6 : modification directe (jusqu’à J-7)', () => {
     const suggestion = (await t.call('GET', `/api/events/${auto}/needs`, undefined, commercial)).body.suggestion
     await t.call('PUT', `/api/events/${auto}/needs`, { needs: suggestion }, commercial) // identique à la proposition : customized = 0
     await t.call('POST', `/api/events/${auto}/modify`, { fields: { guestCount: 100 } }, commercial)
-    expect((await t.call('GET', `/api/events/${auto}/needs`, undefined, commercial)).body.needs).toEqual({ serveur: 4, cuisinier: 3, chauffeur: 1, vehicule: 1 })
+    expect((await t.call('GET', `/api/events/${auto}/needs`, undefined, commercial)).body.needs).toEqual({ serveur: 4, chauffeur: 1, vehicule: 1 })
     const manual = await createOrderedEvent(t, FAR(3), { guests: 40, withNeeds: true })
-    await t.call('PUT', `/api/events/${manual}/needs`, { needs: { serveur: 9, cuisinier: 1, chauffeur: 1, vehicule: 1 } }, commercial)
+    await t.call('POST', `/api/events/${manual}/modify`, { needs: { serveur: 9 } }, commercial)
     await t.call('POST', `/api/events/${manual}/modify`, { fields: { guestCount: 100 } }, commercial)
     expect((await t.call('GET', `/api/events/${manual}/needs`, undefined, commercial)).body.needs.serveur).toBe(9)
   })
@@ -110,13 +110,13 @@ describe('US6 : modification directe (jusqu’à J-7)', () => {
 })
 
 describe('US6 : contrôles relancés (prix minimum, faisabilité)', () => {
-  it('un prix sous le minimum n’est pas refusé : il part en demande au CEO, même avant J-7 ; l’admin peut le passer avec un motif tracé', async () => {
+  it('un prix sous le minimum n’est pas refusé : il part en demande au CEO, même avant la limite ; l’admin peut le passer avec un motif tracé', async () => {
     const id = await createOrderedEvent(t, FAR(), { guests: 30 })
     const line = (await linesOf(id))[0]
     const blocked = await t.call('POST', `/api/events/${id}/modify`, { lines: [{ op: 'update', lineId: line.id, unitPrice: 10 }] }, commercial)
     expect(blocked.status).toBe(202)
     const asked = ((await t.call('GET', '/api/changes', undefined, admin)).body as any[]).find((c) => c.id === blocked.body.requestId)
-    expect(asked).toMatchObject({ needsCeo: true, canDecide: true })
+    expect(asked).toMatchObject({ status: 'en_attente' })
     expect((await t.call('POST', `/api/changes/${asked.id}/accept`, {}, admin)).status).toBe(422) // motif de dérogation obligatoire
     expect((await t.call('POST', `/api/changes/${asked.id}/refuse`, { reason: 'Prix trop bas' }, admin)).status).toBe(200)
     expect((await linesOf(id))[0].unitPrice).toBe(24)
@@ -129,7 +129,7 @@ describe('US6 : contrôles relancés (prix minimum, faisabilité)', () => {
   })
 
   it('un dépassement de ressources ne bloque pas : message explicatif sur la fiche', async () => {
-    const id = await createOrderedEvent(t, FAR(), { guests: 30, withNeeds: true })
+    const id = await createOrderedEvent(t, FAR(9), { guests: 30, withNeeds: true })
     const r = await t.call('POST', `/api/events/${id}/modify`, { fields: { guestCount: 1500 } }, commercial)
     expect(r.status).toBe(200)
     expect(r.body.warnings.join(' ')).toMatch(/Il manque \d+ serveurs/)
@@ -139,11 +139,11 @@ describe('US6 : contrôles relancés (prix minimum, faisabilité)', () => {
   })
 })
 
-describe('US6 : au-delà de la date limite (moins de 7 jours)', () => {
+describe('US6 : au-delà de la date limite (moins de 24 h)', () => {
   it('le commercial crée une demande en attente (rien ne change) ; l’admin est prévenu', async () => {
     const id = await createOrderedEvent(t, NEAR(), { start: '12:00', end: '16:00', guests: 30 })
     const info = (await t.call('GET', `/api/events/${id}/modification`, undefined, commercial)).body
-    expect(info).toMatchObject({ mode: 'demande', daysBefore: 3, deadlineDays: 7 })
+    expect(info).toMatchObject({ mode: 'demande', deadlineHours: 24 })
     const r = await t.call('POST', `/api/events/${id}/modify`, { fields: { startTime: '10:00' } }, commercial)
     expect(r.status).toBe(202)
     expect(r.body.applied).toBe(false)
@@ -179,7 +179,7 @@ describe('US6 : au-delà de la date limite (moins de 7 jours)', () => {
     expect(n?.body).toContain('Pas assez de personnel')
   })
 
-  it('l’admin modifie directement, même à moins de 7 jours, avec trace', async () => {
+  it('l’admin modifie directement, même après la limite, avec trace', async () => {
     const id = await createOrderedEvent(t, NEAR(), { start: '12:00', end: '16:00', guests: 30 })
     expect((await t.call('GET', `/api/events/${id}/modification`, undefined, admin)).body.mode).toBe('direct')
     expect((await t.call('POST', `/api/events/${id}/modify`, { fields: { endTime: '18:00' } }, admin)).status).toBe(200)
@@ -188,11 +188,11 @@ describe('US6 : au-delà de la date limite (moins de 7 jours)', () => {
   })
 
   it('la date limite est un paramètre', async () => {
-    const id = await createOrderedEvent(t, addDays(todayIso(), 10), { guests: 30 })
+    const id = await createOrderedEvent(t, addDays(todayIso(), 20), { guests: 30 })
     expect((await t.call('GET', `/api/events/${id}/modification`, undefined, commercial)).body.mode).toBe('direct')
-    t.db.prepare("INSERT INTO settings (key, value) VALUES ('modification_deadline_days', '14') ON CONFLICT (key) DO UPDATE SET value = '14'").run()
-    expect((await t.call('GET', `/api/events/${id}/modification`, undefined, commercial)).body).toMatchObject({ mode: 'demande', deadlineDays: 14 })
-    t.db.prepare("DELETE FROM settings WHERE key = 'modification_deadline_days'").run()
+    t.db.prepare("INSERT INTO settings (key, value) VALUES ('modification_deadline_hours', '720') ON CONFLICT (key) DO UPDATE SET value = '720'").run()
+    expect((await t.call('GET', `/api/events/${id}/modification`, undefined, commercial)).body).toMatchObject({ mode: 'demande', deadlineHours: 720 })
+    t.db.prepare("DELETE FROM settings WHERE key = 'modification_deadline_hours'").run()
   })
 
   it('seuls les dossiers Commandé se modifient ici', async () => {
@@ -210,7 +210,7 @@ describe('US6 : droits d’accès et notifications personnelles', () => {
     for (const [method, path, body] of [
       ['GET', `/api/events/${id}/modification`, undefined],
       ['POST', `/api/events/${id}/modify`, { fields: { guestCount: 5 } }],
-      ...(role === 'responsable_evenementiel' ? [] : [['GET', '/api/changes', undefined]]), // 6.3 : lecture sans prix (v2.test.ts)
+      ['GET', '/api/changes', undefined],
       ['POST', '/api/changes/x/accept', {}],
       ['POST', '/api/changes/x/refuse', { reason: 'non' }],
     ] as [string, string, unknown][]) expect((await t.call(method, path, body, cookie)).status, `${method} ${path}`).toBe(403)
