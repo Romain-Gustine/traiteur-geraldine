@@ -122,7 +122,7 @@ describe('US4A : forçage par le CEO', () => {
     await t.call('POST', `/api/events/${e.id}/lines`, { productId: product.id, quantity: 1000, unitPrice: 10 }, commercial) // minimum 19,50 €
     const r = await t.call('POST', `/api/events/${e.id}/validate`, { forceFeasibility: true, justification: 'Je force tout' }, admin)
     expect(r.status).toBe(422)
-    expect(r.body.blockers.map((b: any) => b.check).sort()).toEqual(['horaires', 'prix_minimum'])
+    expect(r.body.blockers.map((b: any) => b.check).sort()).toEqual(['horaires', 'prix_minimum', 'vente_a_perte'])
   })
 })
 

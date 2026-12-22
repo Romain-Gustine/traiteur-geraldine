@@ -1,12 +1,12 @@
 import { Router } from 'express'
 import type { Db } from '../db.ts'
-import { FINANCE, requireRole } from '../auth.ts'
+import { ALL_ROLES, FINANCE, requireRole } from '../auth.ts'
 
 // Catalogue : lisible par tout utilisateur connecté, MAIS le prix n'est ajouté que pour les rôles habilités.
 // Un rôle terrain reçoit donc des produits sans aucun champ de prix (la donnée n'est même pas lue).
 export function productRoutes(db: Db) {
   const r = Router()
-  r.use(requireRole('admin_ceo', 'commercial', 'rh_logistique', 'responsable_cuisine', 'maitre_hotel', 'employe_terrain', 'facturation'))
+  r.use(requireRole(...ALL_ROLES))
 
   r.get('/', (req, res) => {
     const withPrices = FINANCE.includes(req.user!.role)

@@ -20,10 +20,11 @@ export type ResourceNeeds = Record<ResourceKind, number>
 export const GUESTS_PER: ResourceNeeds = { serveur: 25, cuisinier: 40, chauffeur: 150, vehicule: 150 }
 
 // US4A : proposition de besoins. Une livraison seule n'a pas besoin de serveurs (hypothèse).
-export function suggestNeeds(guestCount: number, serviceType: string | null = null): ResourceNeeds {
+// `per` : nombre de personnes par ressource, réglable par le CEO.
+export function suggestNeeds(guestCount: number, serviceType: string | null = null, per: ResourceNeeds = GUESTS_PER): ResourceNeeds {
   const guests = Math.max(1, Math.floor(guestCount))
-  const per = (k: ResourceKind) => Math.ceil(guests / GUESTS_PER[k])
-  return { serveur: serviceType === 'livraison' ? 0 : per('serveur'), cuisinier: per('cuisinier'), chauffeur: per('chauffeur'), vehicule: per('vehicule') }
+  const n = (k: ResourceKind) => Math.ceil(guests / per[k])
+  return { serveur: serviceType === 'livraison' ? 0 : n('serveur'), cuisinier: n('cuisinier'), chauffeur: n('chauffeur'), vehicule: n('vehicule') }
 }
 
 export const sameNeeds = (a: ResourceNeeds, b: ResourceNeeds): boolean => RESOURCE_KINDS.every((k) => a[k] === b[k])

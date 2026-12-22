@@ -38,3 +38,13 @@ export function sortByDate<T extends { eventDate: string | null }>(events: reado
     return a.eventDate < b.eventDate ? -sign : sign
   })
 }
+
+// Listes : ouverture sur le jour J. Aujourd'hui puis l'avenir (du plus proche au plus lointain), les dossiers sans date, enfin le passé récent.
+export function sortFromToday<T extends { eventDate: string | null }>(events: readonly T[], today: string): T[] {
+  const rank = (d: string | null) => (d === null ? 1 : d >= today ? 0 : 2)
+  return [...events].sort((a, b) => {
+    const r = rank(a.eventDate) - rank(b.eventDate)
+    if (r !== 0 || !a.eventDate || !b.eventDate) return r
+    return rank(a.eventDate) === 0 ? a.eventDate.localeCompare(b.eventDate) : b.eventDate.localeCompare(a.eventDate)
+  })
+}

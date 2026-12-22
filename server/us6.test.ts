@@ -110,16 +110,19 @@ describe('US6 : modification directe (jusqu’à J-7)', () => {
 })
 
 describe('US6 : contrôles relancés (prix minimum, faisabilité)', () => {
-  it('un prix sous le minimum bloque (422) ; l’admin peut le passer avec un motif tracé', async () => {
+  it('un prix sous le minimum n’est pas refusé : il part en demande au CEO, même avant J-7 ; l’admin peut le passer avec un motif tracé', async () => {
     const id = await createOrderedEvent(t, FAR(), { guests: 30 })
     const line = (await linesOf(id))[0]
     const blocked = await t.call('POST', `/api/events/${id}/modify`, { lines: [{ op: 'update', lineId: line.id, unitPrice: 10 }] }, commercial)
-    expect(blocked.status).toBe(422)
-    expect(JSON.stringify(blocked.body)).toContain('Buffet froid classique')
+    expect(blocked.status).toBe(202)
+    const asked = ((await t.call('GET', '/api/changes', undefined, admin)).body as any[]).find((c) => c.id === blocked.body.requestId)
+    expect(asked).toMatchObject({ needsCeo: true, canDecide: true })
+    expect((await t.call('POST', `/api/changes/${asked.id}/accept`, {}, admin)).status).toBe(422) // motif de dérogation obligatoire
+    expect((await t.call('POST', `/api/changes/${asked.id}/refuse`, { reason: 'Prix trop bas' }, admin)).status).toBe(200)
     expect((await linesOf(id))[0].unitPrice).toBe(24)
-    const asAdmin = await t.call('POST', `/api/events/${id}/modify`, { lines: [{ op: 'update', lineId: line.id, unitPrice: 10 }], priceOverrideReason: 'Geste de dernière minute accordé par le CEO' }, admin)
+    const asAdmin = await t.call('POST', `/api/events/${id}/modify`, { lines: [{ op: 'update', lineId: line.id, unitPrice: 18 }], priceOverrideReason: 'Geste de dernière minute accordé par le CEO' }, admin)
     expect(asAdmin.status).toBe(200)
-    expect((await linesOf(id))[0]).toMatchObject({ unitPrice: 10 })
+    expect((await linesOf(id))[0]).toMatchObject({ unitPrice: 18 })
     expect(t.db.prepare("SELECT COUNT(*) AS n FROM price_overrides WHERE quote_line_id = ? AND status = 'accordee'").get(line.id)).toEqual({ n: 1 })
     const h = (await t.call('GET', `/api/events/${id}/history`, undefined, admin)).body as any[]
     expect(h.some((x) => x.field === 'derogation' && x.newValue.includes('Geste de dernière minute'))).toBe(true)
@@ -207,10 +210,10 @@ describe('US6 : droits d’accès et notifications personnelles', () => {
     for (const [method, path, body] of [
       ['GET', `/api/events/${id}/modification`, undefined],
       ['POST', `/api/events/${id}/modify`, { fields: { guestCount: 5 } }],
-      ['GET', '/api/changes', undefined],
+      ...(role === 'responsable_evenementiel' ? [] : [['GET', '/api/changes', undefined]]), // 6.3 : lecture sans prix (v2.test.ts)
       ['POST', '/api/changes/x/accept', {}],
       ['POST', '/api/changes/x/refuse', { reason: 'non' }],
-    ] as const) expect((await t.call(method, path, body, cookie)).status, `${method} ${path}`).toBe(403)
+    ] as [string, string, unknown][]) expect((await t.call(method, path, body, cookie)).status, `${method} ${path}`).toBe(403)
   })
 
   it('chacun ne lit et ne marque que ses propres notifications', async () => {

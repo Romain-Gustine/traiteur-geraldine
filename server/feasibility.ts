@@ -10,13 +10,14 @@ import {
   type Supply,
 } from '../src/domain/feasibility.ts'
 import type { Db } from './db.ts'
+import { needsPer } from './settings.ts'
 
 type NeedsRow = { serveur: number; cuisinier: number; chauffeur: number; vehicule: number; customized: number }
 export type EventForFeasibility = { id: string; reference: string; status: string; event_date: string | null; guest_count: number | null; service_type: string | null }
 
 // Besoins enregistrés pour le dossier, sinon proposition de la règle (stored = false).
 export function loadNeeds(db: Db, e: Pick<EventForFeasibility, 'id' | 'guest_count' | 'service_type'>): { needs: ResourceNeeds; stored: boolean; customized: boolean; suggestion: ResourceNeeds } {
-  const suggestion = suggestNeeds(e.guest_count ?? 1, e.service_type)
+  const suggestion = suggestNeeds(e.guest_count ?? 1, e.service_type, needsPer(db))
   const row = db.prepare('SELECT serveur, cuisinier, chauffeur, vehicule, customized FROM event_needs WHERE event_id = ?').get(e.id) as NeedsRow | undefined
   if (!row) return { needs: suggestion, stored: false, customized: false, suggestion }
   return { needs: { serveur: row.serveur, cuisinier: row.cuisinier, chauffeur: row.chauffeur, vehicule: row.vehicule }, stored: true, customized: row.customized === 1, suggestion }

@@ -41,6 +41,9 @@ export const PRODUCTS: [string, string, string, number, number][] = [
   ['Livraison dans un rayon de 30 km', 'Livraison', 'forfait', 90.0, 75.0],
 ]
 
+// 6.6 : coût de revient FICTIF, un peu sous le prix minimum (la marge est donc toujours positive au prix minimum).
+export const productCost = (min: number): number => Math.round(min * 80) / 100
+
 // Personnel de terrain fictif supplémentaire (en plus des comptes de démonstration), pour que les contrôles de
 // faisabilité et les affectations aient un vrai vivier. Même mot de passe de démonstration que les autres comptes.
 const NAMES: [string, string][] = [
@@ -99,5 +102,5 @@ export const CRITICAL_ITEMS: [string, 'materiel' | 'produit', string, number][] 
   ['Filet de bar', 'produit', 'kg', 30],
   ['Foie gras', 'produit', 'kg', 8],
   ['Champagne', 'produit', 'bouteille', 80],
-  ['Fromages belges', 'produit', 'kg', 30],
+  ['Parasols', 'materiel', 'pièce', 25],
 ]

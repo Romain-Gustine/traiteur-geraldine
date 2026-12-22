@@ -33,7 +33,7 @@ export function checkPriceRange(salePrice: number, minPrice: number): { ok: true
 
 // US4B-2 / US4B-3 : situation d'une ligne par rapport au prix minimum.
 export function linePriceStatus(line: PricedLine): LinePriceStatus {
-  if (toCents(line.unitPrice) >= toCents(line.minPrice)) return 'ok'
+  if (!isBelowMin(line)) return 'ok'
   const o = line.override
   if (o && toCents(o.price) === toCents(line.unitPrice)) return o.status === 'accordee' ? 'waived' : 'requested'
   return 'below_min'
@@ -43,4 +43,5 @@ export function linePriceStatus(line: PricedLine): LinePriceStatus {
 export const isBlockingStatus = (s: LinePriceStatus): boolean => s === 'below_min' || s === 'requested'
 
 // US4B-3 : une dérogation ne peut être demandée ou accordée que pour une ligne réellement sous le minimum.
-export const isBelowMin = (line: PricedLine): boolean => toCents(line.unitPrice) < toCents(line.minPrice)
+// 6.6 : une ligne offerte (0 €) demande toujours l'accord du CEO, même si le prix minimum est à 0.
+export const isBelowMin = (line: Pick<PricedLine, 'unitPrice' | 'minPrice'>): boolean => toCents(line.unitPrice) < toCents(line.minPrice) || toCents(line.unitPrice) === 0

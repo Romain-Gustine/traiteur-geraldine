@@ -24,4 +24,5 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   { email: 'serveur@demo.example.com', firstName: 'Hugo', lastName: 'Claes', role: 'employe_terrain', fieldSubtype: 'serveur' },
   { email: 'flexi@demo.example.com', firstName: 'Léa', lastName: 'Vermeulen', role: 'employe_terrain', fieldSubtype: 'flexi_job' },
   { email: 'facturation@demo.example.com', firstName: 'Anne', lastName: 'Maes', role: 'facturation' },
+  { email: 'evenementiel@demo.example.com', firstName: 'Karim', lastName: 'Lefort', role: 'responsable_evenementiel' },
 ]

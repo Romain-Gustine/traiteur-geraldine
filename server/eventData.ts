@@ -20,6 +20,7 @@ export type EventRow = {
   service_type: string | null
   notes: string | null
   onsite_contact: string | null
+  archived_at: string | null
   updated_at: string
 }
 

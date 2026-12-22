@@ -11,6 +11,7 @@ export type OrderContext = {
   event: { startTime: string | null; endTime: string | null }
   lines: readonly PricedLine[]
   feasibility?: FeasibilityReport
+  soldAtLoss?: { details: string[] } | null // 6.6 : calculé par le serveur ; les montants ne sont détaillés que pour le CEO
 }
 
 export type CheckResult = { ok: true } | { ok: false; reason: string; details?: string[] }
@@ -71,8 +72,15 @@ export const checkFeasibility: OrderCheck = {
 }
 export const WAIVABLE_CHECKS: readonly string[] = [FEASIBILITY_CHECK_ID]
 
+// 6.6 : la vente à perte reste interdite sur l'ensemble du devis. Personne ne peut forcer ce contrôle.
+export const checkNoLoss: OrderCheck = {
+  id: 'vente_a_perte',
+  us: '6.6',
+  run: ({ soldAtLoss }) => (soldAtLoss ? { ok: false, reason: 'Le total du devis passe sous le coût de revient : la vente à perte est interdite. Relevez un prix ou retirez une ligne offerte.', details: soldAtLoss.details } : { ok: true }),
+}
+
 // Liste des contrôles, dans l'ordre d'affichage. US4A a ajouté la faisabilité sans toucher à la route de validation.
-export const ORDER_CHECKS: readonly OrderCheck[] = [checkQuoteNotEmpty, checkHoursFilled, checkMinimumPrices, checkFeasibility]
+export const ORDER_CHECKS: readonly OrderCheck[] = [checkQuoteNotEmpty, checkHoursFilled, checkMinimumPrices, checkNoLoss, checkFeasibility]
 
 export type Blocker = { check: string; reason: string; details: string[] }
 export type OrderValidation = { ok: boolean; blockers: Blocker[] }

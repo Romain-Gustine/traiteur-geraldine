@@ -55,6 +55,7 @@ export const ALL_ROLES = [
   ['maitre_hotel', undefined],
   ['employe_terrain', 'chauffeur'],
   ['facturation', undefined],
+  ['responsable_evenementiel', undefined],
 ] as const
 
 // Crée par l'API un dossier prêt-à-l'emploi au statut Commandé (devis d'une ligne conforme au prix minimum).

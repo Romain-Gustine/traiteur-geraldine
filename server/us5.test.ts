@@ -16,10 +16,10 @@ describe('US5 : contenu du planning', () => {
     const r = await t.call('GET', '/api/planning', undefined, cookie)
     expect(r.status).toBe(200)
     expect(r.body.range).toBe('today')
-    expect(r.body.items).toHaveLength(1)
-    expect(r.body.items[0]).toMatchObject({ title: expect.stringContaining('Fleurus'), role: 'chauffeur', startTime: '12:00', endTime: '14:30', eventDate: todayIso() })
-    expect(r.body.items[0].location).toContain('Fleurus')
-    expect(r.body.items[0].vehicles).toHaveLength(2)
+    expect(r.body.items).toHaveLength(3) // V2 : tournée de trois livraisons, dans l'ordre horaire
+    expect(r.body.items[1]).toMatchObject({ title: expect.stringContaining('Fleurus'), role: 'chauffeur', startTime: '12:00', endTime: '14:30', eventDate: todayIso() })
+    expect(r.body.items[1].location).toContain('Fleurus')
+    expect(r.body.items[1].vehicles).toHaveLength(2)
   })
 
   it.each(FIELD)('%s %s : uniquement ses propres affectations, jamais celles des autres', async (role, sub) => {

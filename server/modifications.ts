@@ -4,23 +4,35 @@
 import { formatEuro } from '../src/domain/format.ts'
 import { suggestNeeds } from '../src/domain/feasibility.ts'
 import {
-  DEFAULT_DEADLINE_DAYS,
   describeFieldChanges,
+  describeItemChange,
   describeLineChange,
-  splitForRecipients,
+  describeNeedChanges,
+  modificationMode,
+  needsCeoAlert,
+  sizeOf,
+  textsFor,
   type Changeset,
   type DescribedChange,
   type FieldChanges,
+  type ItemChange,
   type LineChange,
+  type ModificationMode,
 } from '../src/domain/modification.ts'
+import { isSoldAtLoss, marginOf } from '../src/domain/margin.ts'
+import { NON_PREPARED_CATEGORIES } from '../src/domain/purchasing.ts'
+import { followMaterial } from '../src/domain/proposals.ts'
 import { isValidLine } from '../src/domain/quote.ts'
 import type { Db } from './db.ts'
 import { newId, nowIso } from './db.ts'
 import type { EventRow } from './eventData.ts'
 import { titleOf } from './eventData.ts'
-import { loadNeeds } from './feasibility.ts'
+import { loadItemNeeds, loadNeeds } from './feasibility.ts'
+import { eventMargin } from './margins.ts'
 import { notify, usersWithRole } from './notify.ts'
+import { addNote, materials, reopenProposal } from './ops.ts'
 import { audit, auditDiff } from './repo.ts'
+import { loadSettings, needsPer } from './settings.ts'
 
 export class ModificationError extends Error {
   status: number
@@ -30,12 +42,6 @@ export class ModificationError extends Error {
     this.status = status
     this.details = details
   }
-}
-
-export function deadlineDays(db: Db): number {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'modification_deadline_days'").get() as { value: string } | undefined
-  const n = Number(row?.value)
-  return Number.isInteger(n) && n >= 0 ? n : DEFAULT_DEADLINE_DAYS
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -51,7 +57,7 @@ const lineRow = (db: Db, id: string) =>
 
 // Valide la forme du corps de requête. Lève ModificationError (422) avec un message qui dit quoi faire.
 export function parseChangeset(db: Db, e: EventRow, body: unknown): Changeset {
-  const b = (body ?? {}) as { fields?: Record<string, unknown>; lines?: Record<string, unknown>[] }
+  const b = (body ?? {}) as { fields?: Record<string, unknown>; lines?: Record<string, unknown>[]; items?: Record<string, unknown>[]; note?: { text?: unknown; readerId?: unknown } }
   const fields: FieldChanges = {}
   if (b.fields) {
     if (b.fields.guestCount !== undefined) {
@@ -70,6 +76,7 @@ export function parseChangeset(db: Db, e: EventRow, body: unknown): Changeset {
       if (!loc) throw new ModificationError(422, 'Le lieu ne peut pas être vide.')
       fields.location = loc
     }
+    if (b.fields.onsiteContact !== undefined) fields.onsiteContact = typeof b.fields.onsiteContact === 'string' ? b.fields.onsiteContact.trim().slice(0, 200) : ''
   }
   const lines: LineChange[] = []
   for (const raw of b.lines ?? []) {
@@ -92,17 +99,54 @@ export function parseChangeset(db: Db, e: EventRow, body: unknown): Changeset {
       lines.push({ op, productId: String(raw.productId), quantity, unitPrice })
     } else throw new ModificationError(422, 'Modification de ligne inconnue.')
   }
-  if (Object.keys(fields).length === 0 && lines.length === 0) throw new ModificationError(422, 'Aucune modification à enregistrer : changez au moins une valeur.')
-  return { fields, lines }
+  // Matériel en plus ou en moins : article + quantité.
+  const items: ItemChange[] = []
+  for (const raw of b.items ?? []) {
+    const add = Number(raw.add)
+    if (!db.prepare('SELECT 1 FROM critical_items WHERE id = ?').get(String(raw.itemId))) throw new ModificationError(422, 'Choisissez un article de la liste.')
+    if (!Number.isInteger(add) || Math.abs(add) > 5000) throw new ModificationError(422, 'Indiquez un nombre entier pour chaque article.')
+    if (add !== 0) items.push({ itemId: String(raw.itemId), add })
+  }
+  let note: Changeset['note']
+  const text = typeof b.note?.text === 'string' ? b.note.text.trim() : ''
+  if (text) {
+    if (text.length > 1000) throw new ModificationError(422, 'La note est trop longue (1000 caractères au maximum).')
+    const reader = db.prepare("SELECT id FROM users WHERE id = ? AND role <> 'employe_terrain'").get(String(b.note?.readerId)) as { id: string } | undefined
+    if (!reader) throw new ModificationError(422, 'Choisissez la personne qui doit lire la note.')
+    note = { text, readerId: reader.id }
+  }
+  if (Object.keys(fields).length === 0 && lines.length === 0 && items.length === 0 && !note) throw new ModificationError(422, 'Aucune modification à enregistrer : changez au moins une valeur.')
+  return { fields, lines, items, note }
+}
+
+// Ajouter des couverts : les plats comptés « un par personne » suivent le nouveau nombre, sauf ceux déjà modifiés à la main.
+function withFollowingLines(db: Db, e: EventRow, cs: Changeset): LineChange[] {
+  const guests = cs.fields?.guestCount
+  const explicit = cs.lines ?? []
+  if (guests === undefined || guests === e.guest_count) return explicit
+  const touched = new Set(explicit.map((c) => (c.op === 'add' ? '' : c.lineId)))
+  const rows = db.prepare('SELECT l.id, p.category FROM quote_lines l JOIN products p ON p.id = l.product_id WHERE l.event_id = ? AND l.quantity = ? ORDER BY l.position').all(e.id, e.guest_count) as { id: string; category: string }[]
+  return [...explicit, ...rows.filter((l) => !touched.has(l.id) && !NON_PREPARED_CATEGORIES.includes(l.category)).map((l) => ({ op: 'update' as const, lineId: l.id, quantity: guests }))]
+}
+
+// Matériel après la modification : quantités qui suivaient la règle (une chaise par personne…) puis demandes explicites.
+function itemsAfter(db: Db, e: EventRow, cs: Changeset): { id: string; name: string; before: number; after: number }[] {
+  const all = materials(db)
+  const before = loadItemNeeds(db, e.id)
+  const byName = Object.fromEntries(all.filter((m) => before[m.id]).map((m) => [m.name, before[m.id]]))
+  const followed = cs.fields?.guestCount === undefined ? byName : followMaterial(byName, e.service_type, e.guest_count ?? 0, cs.fields.guestCount)
+  return all
+    .map((m) => ({ id: m.id, name: m.name, before: before[m.id] ?? 0, after: Math.max(0, (followed[m.name] ?? 0) + (cs.items ?? []).filter((i) => i.itemId === m.id).reduce((s, i) => s + i.add, 0)) }))
+    .filter((m) => m.before !== m.after)
 }
 
 // Calcule ce qui change réellement (sans rien écrire) : sert à décrire une demande et à ignorer les valeurs identiques.
 export function describeChangeset(db: Db, e: EventRow, cs: Changeset): DescribedChange[] {
   const out: DescribedChange[] = describeFieldChanges(
-    { guestCount: e.guest_count, startTime: e.start_time, endTime: e.end_time, location: e.location },
+    { guestCount: e.guest_count, startTime: e.start_time, endTime: e.end_time, location: e.location, onsiteContact: e.onsite_contact },
     cs.fields ?? {},
   )
-  for (const c of cs.lines ?? []) {
+  for (const c of withFollowingLines(db, e, cs)) {
     if (c.op === 'add') {
       const p = db.prepare('SELECT name FROM products WHERE id = ?').get(c.productId) as { name: string }
       const d = describeLineChange(null, { label: p.name, quantity: c.quantity, unitPrice: c.unitPrice })
@@ -114,7 +158,42 @@ export function describeChangeset(db: Db, e: EventRow, cs: Changeset): Described
       if (d) out.push(d)
     }
   }
+  for (const i of itemsAfter(db, e, cs)) {
+    const d = describeItemChange(i.name, i.before, i.after)
+    if (d) out.push(d)
+  }
+  const n = nextNeeds(db, e, cs)
+  if (n) out.push(...describeNeedChanges(n.before, n.after))
   return out
+}
+
+// Besoins recalculés quand le nombre de personnes change ; ceux qui ont été modifiés à la main ne bougent pas.
+function nextNeeds(db: Db, e: EventRow, cs: Changeset) {
+  const guests = cs.fields?.guestCount
+  if (guests === undefined || guests === e.guest_count) return null
+  const n = loadNeeds(db, e)
+  return n.stored && !n.customized ? { before: n.needs, after: suggestNeeds(guests, e.service_type, needsPer(db)) } : null
+}
+
+// 6.4 : comment cette modification s'applique-t-elle pour cet utilisateur ? `needsCeo` : un prix passe sous le minimum, ou le
+// devis passe sous son coût de revient. Dans ce cas un commercial n'est pas refusé : sa demande part au CEO.
+export function planModification(db: Db, e: EventRow, cs: Changeset, role: string, daysBefore: number): { mode: ModificationMode; needsCeo: boolean; alertCeo: boolean } {
+  const s = loadSettings(db)
+  const needsCeo = checkTouchedLines(db, cs, true).belowMin.length > 0 || (isSoldAtLoss(marginAfter(db, e, cs)) && !isSoldAtLoss(eventMargin(db, e.id)))
+  const size = sizeOf({ guestCount: e.guest_count }, cs, needsCeo)
+  return { mode: modificationMode(role, daysBefore, s, size), needsCeo, alertCeo: needsCeoAlert(size, s) }
+}
+
+function marginAfter(db: Db, e: EventRow, cs: Changeset) {
+  const changes = withFollowingLines(db, e, cs)
+  const cost = (productId: string) => ((db.prepare('SELECT unit_cost_cents AS c FROM product_costs WHERE product_id = ?').get(productId) as { c: number } | undefined)?.c ?? 0) / 100
+  const rows = (db.prepare('SELECT id FROM quote_lines WHERE event_id = ?').all(e.id) as { id: string }[]).map((x) => lineRow(db, x.id)!)
+  const kept = rows.filter((l) => !changes.some((c) => c.op === 'remove' && c.lineId === l.id)).map((l) => {
+    const c = changes.find((x) => x.op === 'update' && x.lineId === l.id) as Extract<LineChange, { op: 'update' }> | undefined
+    return { id: l.id, quantity: c?.quantity ?? l.quantity, unitPrice: c?.unitPrice ?? l.unit_price_cents / 100, unitCost: cost(l.product_id) }
+  })
+  const added = changes.filter((c) => c.op === 'add').map((c) => ({ id: 'nouvelle', quantity: c.quantity, unitPrice: c.unitPrice, unitCost: cost(c.productId) }))
+  return marginOf([...kept, ...added])
 }
 
 // US6-4 : contrôles relancés sur les éléments modifiés. Prix minimum : bloquant (sauf dérogation motivée de admin_ceo).
@@ -131,10 +210,10 @@ export function checkTouchedLines(db: Db, cs: Changeset, allowBelowMinWithReason
       if (c.unitPrice === undefined || Math.round(c.unitPrice * 100) === l.unit_price_cents) continue // prix inchangé : rien à recontrôler
       label = l.label; cents = Math.round(c.unitPrice * 100); min = l.min_price_cents
     }
-    if (cents < min) belowMin.push(`${label} : ${formatEuro(cents / 100)} au lieu d’un minimum de ${formatEuro(min / 100)}`)
+    if (cents < min || cents === 0) belowMin.push(`${label} : ${formatEuro(cents / 100)} au lieu d’un minimum de ${formatEuro(min / 100)}`)
   }
   if (belowMin.length > 0 && !allowBelowMinWithReason) {
-    throw new ModificationError(422, 'Un prix est inférieur au prix minimum : relevez-le avant d’enregistrer.', belowMin.map((l) => `${l} — seul l’administrateur peut accorder une dérogation après la validation.`))
+    throw new ModificationError(422, 'Un prix est inférieur au prix minimum : indiquez le motif de la dérogation pour l’accepter.', belowMin)
   }
   return { belowMin }
 }
@@ -142,15 +221,26 @@ export function checkTouchedLines(db: Db, cs: Changeset, allowBelowMinWithReason
 // Écrit la modification, l'historique, la synchronisation des besoins et les notifications (une transaction).
 export function applyChangeset(db: Db, e: EventRow, cs: Changeset, actorId: string, opts: { priceOverrideReason?: string | null } = {}): { changes: DescribedChange[]; notified: number } {
   const described = describeChangeset(db, e, cs)
+  if (cs.note && described.length === 0) {
+    db.transaction(() => addNote(db, e, cs.note!.text, cs.note!.readerId, actorId))()
+    return { changes: [{ text: 'Note transmise', teams: [] }], notified: 1 }
+  }
   if (described.length === 0) throw new ModificationError(422, 'Ces valeurs sont déjà celles du dossier : aucune modification à enregistrer.')
   const touched = checkTouchedLines(db, cs, Boolean(opts.priceOverrideReason))
   const remaining = (db.prepare('SELECT COUNT(*) AS n FROM quote_lines WHERE event_id = ?').get(e.id) as { n: number }).n
     - (cs.lines ?? []).filter((c) => c.op === 'remove').length + (cs.lines ?? []).filter((c) => c.op === 'add').length
   if (remaining <= 0) throw new ModificationError(422, 'Le devis ne peut pas devenir vide : gardez au moins une ligne.')
 
+  // 6.6 : la vente à perte reste interdite sur l'ensemble du devis, y compris après une modification.
+  if (isSoldAtLoss(marginAfter(db, e, cs)) && !isSoldAtLoss(eventMargin(db, e.id))) throw new ModificationError(422, 'Avec cette modification, le devis passerait sous son coût de revient : la vente à perte est interdite. Refusez la demande ou relevez un prix.')
+  const followed = withFollowingLines(db, e, cs)
+  const items = itemsAfter(db, e, cs)
+  const needs = nextNeeds(db, e, cs)
+
   let notified = 0
   db.transaction(() => {
     const now = nowIso()
+    if (cs.note) addNote(db, e, cs.note.text, cs.note.readerId, actorId)
     // --- champs du dossier (les horaires n'existent QU'ici : planning, fiche et devis les lisent) ---
     const f = cs.fields ?? {}
     if (Object.keys(f).length > 0) {
@@ -159,12 +249,13 @@ export function applyChangeset(db: Db, e: EventRow, cs: Changeset, actorId: stri
         start_time: f.startTime ?? e.start_time,
         end_time: f.endTime ?? e.end_time,
         location: f.location ?? e.location,
+        onsite_contact: f.onsiteContact === undefined ? e.onsite_contact : f.onsiteContact || null,
       }
-      db.prepare('UPDATE events SET guest_count = @guest_count, start_time = @start_time, end_time = @end_time, location = @location, updated_at = @now WHERE id = @id').run({ ...after, now, id: e.id })
+      db.prepare('UPDATE events SET guest_count = @guest_count, start_time = @start_time, end_time = @end_time, location = @location, onsite_contact = @onsite_contact, updated_at = @now WHERE id = @id').run({ ...after, now, id: e.id })
       auditDiff(db, 'events', e.id, e.id, { ...e } as never, after, actorId)
     }
     // --- lignes du devis ---
-    for (const c of cs.lines ?? []) {
+    for (const c of followed) {
       if (c.op === 'add') {
         const id = newId()
         const p = db.prepare('SELECT name FROM products WHERE id = ?').get(c.productId) as { name: string }
@@ -197,31 +288,40 @@ export function applyChangeset(db: Db, e: EventRow, cs: Changeset, actorId: stri
         }
       }
     }
-    // --- besoins : si personne ne les a modifiés à la main, ils suivent le nouveau nombre de personnes ---
-    if (f.guestCount !== undefined && f.guestCount !== e.guest_count) {
-      const n = loadNeeds(db, e)
-      if (n.stored && !n.customized) {
-        const next = suggestNeeds(f.guestCount, e.service_type)
-        db.prepare('UPDATE event_needs SET serveur=?, cuisinier=?, chauffeur=?, vehicule=?, updated_by=?, updated_at=? WHERE event_id=?').run(next.serveur, next.cuisinier, next.chauffeur, next.vehicule, actorId, now, e.id)
-        for (const k of ['serveur', 'cuisinier', 'chauffeur', 'vehicule'] as const) audit(db, 'event_needs', e.id, e.id, `besoin_${k}`, n.needs[k], next[k], actorId)
-      }
+    // --- besoins et matériel ---
+    if (needs) {
+      const n = needs.after
+      db.prepare('UPDATE event_needs SET serveur=?, cuisinier=?, chauffeur=?, vehicule=?, updated_by=?, updated_at=? WHERE event_id=?').run(n.serveur, n.cuisinier, n.chauffeur, n.vehicule, actorId, now, e.id)
+      for (const k of ['serveur', 'cuisinier', 'chauffeur', 'vehicule'] as const) audit(db, 'event_needs', e.id, e.id, `besoin_${k}`, needs.before[k], n[k], actorId)
+    }
+    for (const i of items) {
+      db.prepare('DELETE FROM event_item_needs WHERE event_id = ? AND item_id = ?').run(e.id, i.id)
+      if (i.after > 0) db.prepare('INSERT INTO event_item_needs (event_id, item_id, quantity) VALUES (?,?,?)').run(e.id, i.id, i.after)
+      audit(db, 'event_item_needs', e.id, e.id, `article_${i.name}`, i.before, i.after, actorId)
     }
     if (touched.belowMin.length > 0) audit(db, 'price_overrides', e.id, e.id, 'derogation', null, `accordée après validation : ${touched.belowMin.join(' ; ')} — motif : ${opts.priceOverrideReason}`, actorId)
 
-    // --- notifications : cuisine et RH reçoivent tout (hors prix) ; les affectés seulement horaire et lieu ---
-    const { forOffice, forAssigned } = splitForRecipients(described)
-    const office = usersWithRole(db, 'responsable_cuisine', 'rh_logistique').filter((u) => u !== actorId)
-    const assigned = (db.prepare('SELECT DISTINCT user_id FROM assignments WHERE event_id = ? AND user_id IS NOT NULL').all(e.id) as { user_id: string }[]).map((r) => r.user_id).filter((u) => u !== actorId)
+    // --- 6.4 : seules les équipes concernées sont prévenues, seuls les éléments touchés sont à revalider ---
     const title = `Modification de ${e.reference} (${titleOf(db, e)})`
-    if (forOffice.length > 0) { notify(db, office, e.id, 'modification', title, forOffice); notified += office.length }
-    const assignedOnly = assigned.filter((u) => !office.includes(u))
-    if (forAssigned.length > 0) { notify(db, assignedOnly, e.id, 'modification', title, forAssigned); notified += assignedOnly.length }
+    const kitchen = textsFor(described, 'cuisine')
+    const assigned = (db.prepare('SELECT DISTINCT user_id FROM assignments WHERE event_id = ? AND user_id IS NOT NULL').all(e.id) as { user_id: string }[]).map((r) => r.user_id)
+    const send = (users: string[], lines: string[]) => {
+      const to = users.filter((u) => u !== actorId)
+      if (lines.length > 0) { notify(db, to, e.id, 'modification', title, lines); notified += to.length }
+    }
+    send(usersWithRole(db, 'responsable_cuisine'), kitchen)
+    send(usersWithRole(db, 'rh_logistique'), textsFor(described, 'rh', 'logistique'))
+    send(assigned, textsFor(described, 'terrain'))
+    send(usersWithRole(db, 'responsable_evenementiel'), textsFor(described, 'cuisine', 'rh', 'logistique', 'terrain'))
+    for (const team of ['rh', 'logistique', 'cuisine'] as const) if (textsFor(described, team).length > 0) reopenProposal(db, e.id, team, actorId)
+    // 6.2 : la cuisine voit la modification en grand jusqu'à ce qu'elle l'ait vue.
+    if (kitchen.length > 0) db.prepare('INSERT INTO kitchen_alerts (id, event_id, lines, created_at) VALUES (?,?,?,?)').run(newId(), e.id, JSON.stringify(kitchen), now)
   })()
   return { changes: described, notified }
 }
 
 function grantIfBelowMin(db: Db, eventId: string, lineId: string, productId: string, cents: number, actorId: string, reason: string | null | undefined, now: string) {
   const min = (db.prepare('SELECT min_price_cents FROM product_prices WHERE product_id = ?').get(productId) as { min_price_cents: number } | undefined)?.min_price_cents ?? 0
-  if (cents >= min || !reason) return
+  if ((cents >= min && cents > 0) || !reason) return
   db.prepare("INSERT INTO price_overrides (id, event_id, quote_line_id, status, price_cents, min_price_cents, requested_by, requested_at, approved_by, approved_at, reason) VALUES (?,?,?,'accordee',?,?,?,?,?,?,?)").run(newId(), eventId, lineId, cents, min, actorId, now, actorId, now, reason)
 }

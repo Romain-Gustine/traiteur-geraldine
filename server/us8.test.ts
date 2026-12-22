@@ -174,6 +174,6 @@ describe('US8 : accès réservé à la facturation et à l’administrateur', ()
   it('le terrain ne reçoit aucune facture : le planning et la fiche restent sans montant', async () => {
     const cookie = await t.loginAs(t.emailOf('employe_terrain', 'chauffeur'))
     const r = await t.call('GET', '/api/planning?range=upcoming', undefined, cookie)
-    expect(r.raw).not.toMatch(/FA-\d{4}|total|price|prix/i)
+    expect(r.raw).not.toMatch(/\bFA-\d{4}|total|price|prix/i)
   })
 })

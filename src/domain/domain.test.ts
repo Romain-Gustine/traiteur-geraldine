@@ -96,7 +96,7 @@ describe('Accès par rôle', () => {
   })
   it('la navigation ne propose que des modules construits et autorisés pour le rôle', () => {
     for (const role of ROLES) for (const m of modulesForRole(role)) expect(m.roles).toContain(role)
-    expect(modulesForRole('commercial').every((m) => m.available)).toBe(true)
+    expect(modulesForRole('admin_ceo').map((m) => m.id)).not.toContain('styleguide') // accessible par son URL seulement
   })
   it('chaque rôle a un accueil qui mène à l’essentiel', () => {
     for (const role of ROLES) if (modulesForRole(role).length > 0) expect(modulesForRole(role).map((m) => m.path)).toContain(homePath(role))

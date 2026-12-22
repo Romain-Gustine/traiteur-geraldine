@@ -10,9 +10,10 @@ import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../src/features/auth/demoData.ts'
 import type { Db } from './db.ts'
 import { newId, nowIso } from './db.ts'
 import { issueInvoice } from './invoicing.ts'
+import { notify } from './notify.ts'
 import { insertEvent } from './repo.ts'
 import { seedPurchasing } from './seedPurchasing.ts'
-import { CLIENTS, CRITICAL_ITEMS, PRODUCTS, VEHICLES, extraPeople } from './seedData.ts'
+import { CLIENTS, CRITICAL_ITEMS, PRODUCTS, VEHICLES, extraPeople, productCost } from './seedData.ts'
 
 type Seed = {
   key: string
@@ -63,7 +64,15 @@ function buildEvents(sat: number): Seed[] {
     { key: 'cmd_semaine2_b', client: 6, offset: W(14), start: '15:00', end: '23:30', location: 'Ferme du Bois, 1300 Wavre', guests: 100, type: 'mariage', status: 'commande', lines: [['Suprême de volaille, sauce aux champignons', null], ['Légumes de saison rôtis', null], ['Assortiment de mignardises', null], ['Forfait service et mise en place', 8]], items: [['Chaises', 100], ['Verres à vin', 200], ['Champagne', 14]] },
 
     // ----- Aujourd'hui : en cours -----
-    { key: 'en_cours_fleurus', client: 12, offset: 0, start: '12:00', end: '14:30', location: 'École communale, Rue de l’École 5, 6220 Fleurus', guests: 200, type: 'livraison', status: 'en_cours', notes: 'Livraison en deux tournées, réfectoire au rez-de-chaussée.', lines: [['Carbonade flamande', null], ['Gratin dauphinois', null], ['Livraison dans un rayon de 30 km', 1]] },
+    { key: 'en_cours_fleurus', client: 12, offset: 0, start: '12:00', end: '14:30', location: 'École communale, Rue de l’École 5, 6220 Fleurus', guests: 200, type: 'livraison', status: 'en_cours', notes: 'Livraison en deux tournées, réfectoire au rez-de-chaussée.', lines: [['Carbonade flamande', null], ['Gratin dauphinois', null], ['Livraison dans un rayon de 30 km', 1]], items: [['Chafing dishes', 20]] },
+    // V2 : la journée est pleine quel que soit le jour de la présentation (tournée du chauffeur, production de la cuisine).
+    { key: 'auj_matin', client: 13, offset: 0, start: '09:00', end: '10:00', location: 'Chaussée de Waterloo 800, 1180 Uccle', guests: 25, type: 'livraison', status: 'commande', contact: 'Accueil du garage — 0470 55 08 08', notes: 'Petit-déjeuner d’équipe : déposer à l’accueil.', lines: [['Assortiment de mignardises', null], ['Boissons softs et eaux', null], ['Livraison dans un rayon de 30 km', 1]], items: [['Nappes blanches', 3]] },
+    { key: 'auj_soiree', client: 2, offset: 0, start: '16:30', end: '22:00', location: 'Avenue Louise 120, 1050 Bruxelles', guests: 60, type: 'evenement_entreprise', status: 'commande', contact: 'Mme Lefèvre — 0470 55 09 09', notes: 'Ascenseur de service à gauche de l’entrée.', lines: [['Assortiment de verrines froides', null], ['Suprême de volaille, sauce aux champignons', null], ['Gratin dauphinois', null], ['Tarte aux fruits de saison', null]], items: [['Chaises', 60], ['Nappes blanches', 8], ['Chafing dishes', 6]] },
+
+    // ----- V2 : devis refusé par le client, et dossiers plus anciens déjà facturés et archivés -----
+    { key: 'devis_refuse', client: 6, offset: 16, start: '18:00', end: '23:00', location: 'Rue du Lac 4, 1348 Louvain-la-Neuve', guests: 40, type: 'reception_sur_mesure', status: 'refuse', lines: [['Buffet froid prestige', null]] },
+    ...([[-9, 0, 80, 'Buffet froid classique'], [-11, 9, 45, 'Buffet chaud du terroir'], [-13, 4, 110, 'Buffet froid prestige'], [-16, 11, 60, 'Buffet chaud du terroir'], [-20, 14, 95, 'Buffet froid classique'], [-24, 8, 70, 'Buffet froid prestige']] as const).map(([offset, client, guests, product], i): Seed => (
+      { key: `archive_${i}`, client, offset, start: '12:00', end: '16:00', location: 'Rue des Archives 1, 1000 Bruxelles', guests, type: product === 'Buffet chaud du terroir' ? 'buffet_chaud' : 'buffet_froid', status: 'cloture', lines: [[product, null], ['Boissons softs et eaux', null]] })),
 
     // ----- Clôturés : un à facturer depuis hier, deux autres plus anciens (un déjà facturé) -----
     { key: 'cloture_jambes', client: 5, offset: -1, start: '19:00', end: '23:30', location: 'Rue du Moulin 14, 5100 Jambes', guests: 60, type: 'buffet_chaud', status: 'cloture', lines: [['Buffet chaud du terroir', null], ['Tarte aux fruits de saison', null]] },
@@ -83,13 +92,15 @@ function buildEvents(sat: number): Seed[] {
 
 // US7 : équipes affectées dans la démo. w = serveurs, c = cuisiniers, d = chauffeurs, v = véhicules, mh = maître d'hôtel (rang),
 // flexi = flexi-jobs en renfort (postes). Volontairement incomplet pour certains dossiers (indicateurs US10).
-const CREW: Record<string, { w: number; c: number; d: number; v: number; mh?: number; flexi?: Partial<Record<'serveur' | 'cuisinier' | 'chauffeur', number>> }> = {
+const CREW: Record<string, { w: number; c: number; d: number; v: number; mh?: number; tour?: boolean; flexi?: Partial<Record<'serveur' | 'cuisinier' | 'chauffeur', number>> }> = {
   cmd_dejeuner: { w: 1, c: 2, d: 0, v: 0, mh: 0 }, // incomplet à J-1 : rouge
   cmd_cocktail: { w: 2, c: 1, d: 1, v: 0, mh: 1 }, // véhicule manquant à J-2 : orange
   cmd_melin: { w: 6, c: 3, d: 1, v: 1, mh: 0 }, // un cuisinier manquant à J-3 : orange
   cmd_liege: { w: 2, c: 1, d: 0, v: 0, mh: 0 },
   cmd_semaine2_a: { w: 3, c: 2, d: 1, v: 1, mh: 1 },
-  en_cours_fleurus: { w: 0, c: 5, d: 2, v: 2, mh: 0 },
+  en_cours_fleurus: { w: 0, c: 5, d: 1, v: 2, mh: 0, tour: true },
+  auj_matin: { w: 0, c: 1, d: 0, v: 1, tour: true },
+  auj_soiree: { w: 2, c: 2, d: 0, v: 1, mh: 1, tour: true, flexi: { serveur: 1 } },
   cloture_jambes: { w: 3, c: 2, d: 1, v: 1, mh: 0 },
   cloture_marchal: { w: 4, c: 3, d: 1, v: 1, mh: 1 },
   cloture_wauters: { w: 2, c: 2, d: 1, v: 1, mh: 2 },
@@ -143,6 +154,7 @@ export function seed(db: Db, opts: { bcryptRounds?: number } = {}): void {
     seedReports(ctx)
     seedPurchasing(ctx)
     seedBilling(ctx)
+    seedOperations(ctx)
   })()
 }
 
@@ -178,6 +190,7 @@ function seedCatalogue(ctx: SeedContext) {
     const id = newId()
     db.prepare('INSERT INTO products (id, name, category, unit, created_at) VALUES (?,?,?,?,?)').run(id, name, category, unit, now)
     db.prepare('INSERT INTO product_prices (product_id, sale_price_cents, min_price_cents) VALUES (?,?,?)').run(id, cents(sale), cents(min))
+    db.prepare('INSERT INTO product_costs (product_id, unit_cost_cents) VALUES (?,?)').run(id, cents(productCost(min)))
     ctx.products.set(name, { id, price: sale, min, category, unit })
   }
   for (const [name, plate, kind] of VEHICLES) {
@@ -296,6 +309,11 @@ function seedAssignments(ctx: SeedContext) {
   for (const [key, c] of Object.entries(CREW)) {
     const ev = ctx.events.get(key)!
     const date = ev.date!
+    // Tournée : le même chauffeur enchaîne les livraisons du jour (créneaux qui ne se chevauchent pas).
+    if (c.tour) {
+      add(ev.id, ctx.staff.chauffeur[0], null, 'chauffeur')
+      used.set(date, (used.get(date) ?? new Set<string>()).add(ctx.staff.chauffeur[0]))
+    }
     for (const id of take(ctx.staff.serveur, date, c.w)) add(ev.id, id, null, 'serveur')
     for (const id of take(ctx.staff.cuisinier, date, c.c)) add(ev.id, id, null, 'cuisinier')
     for (const id of take(ctx.staff.chauffeur, date, c.d)) add(ev.id, id, null, 'chauffeur')
@@ -315,6 +333,12 @@ function seedBilling(ctx: SeedContext) {
   const wauters = ctx.events.get('cloture_wauters')!
   const row = db.prepare('SELECT id, reference, client_id FROM events WHERE id = ?').get(wauters.id) as { id: string; reference: string; client_id: string | null }
   issueInvoice(db, row, ctx.users.get('facturation')!, addDays(today, -2))
+  for (const [key, ev] of ctx.events) {
+    if (!key.startsWith('archive_')) continue
+    const e = db.prepare('SELECT id, reference, client_id FROM events WHERE id = ?').get(ev.id) as typeof row
+    issueInvoice(db, e, ctx.users.get('facturation')!, addDays(ev.date!, 2))
+    db.prepare('UPDATE events SET archived_at = ? WHERE id = ?').run(ctx.now, ev.id)
+  }
 }
 
 // US2 : rapports de démonstration. Les événements clôturés ont un rapport envoyé par leur maître d'hôtel affecté ;
@@ -332,4 +356,68 @@ function seedReports(ctx: SeedContext) {
   add('cloture_marchal', 'envoye', { course: 'Accueil à 11 h, buffet servi à 12 h 30. Départ du dernier invité vers 16 h 30.', incidents: 'Un chafing dish défectueux remplacé en 10 minutes. Livraison des boissons arrivée avec 20 minutes de retard.', remarks: 'Demande d’un buffet végétarien plus fourni pour la prochaine fois.', gaps: 'Fin à 17 h 30 au lieu de 17 h : une demi-heure de service en plus.' })
   add('cloture_wauters', 'envoye', { course: 'Cocktail dînatoire sans difficulté, ambiance très agréable.', gaps: 'Aucun écart.' })
   add('en_cours_fleurus', 'brouillon', { course: 'Première tournée livrée à 12 h 05, seconde à 12 h 40.' })
+}
+
+// V2 : suivi des devis, propositions, contrôles avant départ, production du jour, notes et demandes, pour que chaque rôle ait
+// quelque chose à faire dès l'ouverture, quel que soit le jour de la présentation.
+function seedOperations(ctx: SeedContext) {
+  const { db, now, today } = ctx
+  const user = (k: string) => ctx.users.get(k)!
+  const ev = (k: string) => ctx.events.get(k)!.id
+  const ref = (k: string) => (db.prepare('SELECT reference FROM events WHERE id = ?').get(ev(k)) as { reference: string }).reference
+
+  const track = db.prepare('INSERT INTO quote_tracking (event_id, status, sent_at, follow_up_on, reason, updated_by, updated_at) VALUES (?,?,?,?,?,?,?)')
+  track.run(ev('devis_louise'), 'envoye', addDays(today, -3), addDays(today, 2), null, user('commercial'), now)
+  track.run(ev('devis_colin'), 'envoye', addDays(today, -8), addDays(today, -1), null, user('commercial'), now) // à relancer
+  track.run(ev('devis_refuse'), 'refuse', addDays(today, -6), null, 'Budget trop élevé, le client choisit une formule plus simple.', user('commercial'), now)
+  for (const [key, e] of ctx.events) if (['commande', 'en_cours', 'cloture'].includes(e.status)) track.run(ev(key), 'accepte', addDays(today, -30), null, null, user('commercial'), now)
+
+  // Propositions : tout est validé pour aujourd'hui (sauf la cuisine de la soirée, touchée par une modification) ; à faire ensuite.
+  const propose = db.prepare('INSERT INTO event_proposals (event_id, domain, status, ready_time, validated_by, validated_at) VALUES (?,?,?,?,?,?)')
+  for (const k of ['auj_matin', 'en_cours_fleurus', 'auj_soiree', 'cmd_dejeuner']) {
+    propose.run(ev(k), 'rh', 'validee', null, user('rh_logistique'), now)
+    propose.run(ev(k), 'logistique', 'validee', null, user('rh_logistique'), now)
+    propose.run(ev(k), 'cuisine', k === 'auj_soiree' ? 'a_revalider' : 'validee', { auj_matin: '08:00', en_cours_fleurus: '10:30', auj_soiree: '15:00', cmd_dejeuner: '10:30' }[k]!, user('responsable_cuisine'), now)
+  }
+  propose.run(ev('cmd_melin'), 'rh', 'validee', null, user('rh_logistique'), now)
+
+  // Contrôles avant départ : le matin est complet, la soirée est en cours de préparation.
+  const check = (k: string, list: 'logistique' | 'cuisine', max = Infinity) => {
+    const rows = (list === 'logistique'
+      ? db.prepare("SELECT n.item_id AS key, n.quantity FROM event_item_needs n JOIN critical_items i ON i.id = n.item_id WHERE n.event_id = ? AND i.kind = 'materiel' ORDER BY i.name").all(ev(k))
+      : db.prepare("SELECT l.id AS key, l.quantity FROM quote_lines l JOIN products p ON p.id = l.product_id WHERE l.event_id = ? AND p.category NOT IN ('Service','Livraison') ORDER BY l.position").all(ev(k))) as { key: string; quantity: number }[]
+    for (const r of rows.slice(0, max)) db.prepare('INSERT INTO checklist_marks (event_id, list, item_key, quantity, checked_by, checked_at) VALUES (?,?,?,?,?,?)').run(ev(k), list, r.key, r.quantity, user(list === 'logistique' ? 'employe_terrainchauffeur' : 'responsable_cuisine'), now)
+  }
+  check('auj_matin', 'logistique'); check('auj_matin', 'cuisine')
+  check('en_cours_fleurus', 'logistique'); check('en_cours_fleurus', 'cuisine', 1)
+  check('auj_soiree', 'logistique', 1)
+
+  // Cuisine : deux plats faits, et un gratin fait AVANT la modification du jour (il en reste 10 portions à produire).
+  const done = db.prepare('INSERT INTO kitchen_done (day, product_id, quantity, done_by, done_at) VALUES (?,?,?,?,?)')
+  done.run(today, ctx.products.get('Assortiment de mignardises')!.id, 25, user('employe_terraincuisinier'), now)
+  done.run(today, ctx.products.get('Carbonade flamande')!.id, 200, user('employe_terraincuisinier'), now)
+  done.run(today, ctx.products.get('Gratin dauphinois')!.id, 250, user('employe_terraincuisinier'), now)
+  const kitchen = ['Nombre de personnes : 50 → 60', 'Suprême de volaille, sauce aux champignons : quantité 50 → 60', 'Gratin dauphinois : quantité 50 → 60']
+  db.prepare('INSERT INTO kitchen_alerts (id, event_id, lines, created_at) VALUES (?,?,?,?)').run(newId(), ev('auj_soiree'), JSON.stringify(kitchen), now)
+  const load = '10 chaises en plus : charger 60 et non 50'
+  const soiree = `Modification de ${ref('auj_soiree')} (Événement d’entreprise · Cabinet Lefèvre & Associés)`
+  notify(db, [user('responsable_cuisine')], ev('auj_soiree'), 'modification', soiree, kitchen)
+  notify(db, [user('rh_logistique'), user('employe_terrainchauffeur')], ev('auj_soiree'), 'modification', soiree, [load])
+  notify(db, [user('responsable_evenementiel')], ev('auj_soiree'), 'modification', soiree, [...kitchen, load])
+
+  // Notes libres à lire par une personne désignée.
+  const note = (k: string, text: string, reader: string) => {
+    db.prepare('INSERT INTO event_notes (id, event_id, body, author_id, reader_id, created_at) VALUES (?,?,?,?,?,?)').run(newId(), ev(k), text, user('commercial'), user(reader), now)
+    notify(db, [user(reader)], ev(k), 'note', `Note à lire : ${ref(k)}`, [text])
+  }
+  note('auj_soiree', 'Discours prévu à 19 h : servir le plat chaud à 19 h 30.', 'responsable_evenementiel')
+  note('cmd_melin', 'La mariée demande un menu végétarien pour la table 4.', 'responsable_cuisine')
+
+  // Une demande hors délai, au-dessus des seuils : elle attend l'accord du CEO.
+  const lines = ['Heure de début : 12:00 → 11:30', '20 chaises en plus : charger 70 et non 50']
+  db.prepare('INSERT INTO change_requests (id, event_id, requested_by, requested_at, payload, public_summary, summary) VALUES (?,?,?,?,?,?,?)').run(
+    newId(), ev('cmd_dejeuner'), user('commercial'), now, JSON.stringify({ fields: { startTime: '11:30' }, items: [{ itemId: ctx.items.get('Chaises')!, add: 20 }] }), JSON.stringify(lines), JSON.stringify(lines),
+  )
+  notify(db, [user('admin_ceo')], ev('cmd_dejeuner'), 'demande_modification', `Demande de modification à valider : ${ref('cmd_dejeuner')}`, lines)
+  notify(db, [user('facturation')], ev('cloture_jambes'), 'cloture', `À facturer : ${ref('cloture_jambes')}`, ['Le dossier est clôturé : il est prêt à être facturé.'])
 }

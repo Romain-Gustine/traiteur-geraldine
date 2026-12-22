@@ -9,6 +9,7 @@ export const ROLES = [
   'maitre_hotel',
   'employe_terrain',
   'facturation',
+  'responsable_evenementiel',
 ] as const
 export type Role = (typeof ROLES)[number]
 
@@ -23,6 +24,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   maitre_hotel: 'Maître d’hôtel',
   employe_terrain: 'Employé de terrain',
   facturation: 'Facturation',
+  responsable_evenementiel: 'Responsable événementiel',
 }
 
 export const FIELD_SUBTYPE_LABELS: Record<FieldSubtype, string> = {
@@ -33,60 +35,60 @@ export const FIELD_SUBTYPE_LABELS: Record<FieldSubtype, string> = {
 }
 
 export type ModuleId =
-  | 'dossiers'
-  | 'catalogue'
-  | 'styleguide'
-  | 'tableau_de_bord'
-  | 'affectations'
-  | 'planning_semaine'
-  | 'planning'
-  | 'mes_evenements'
-  | 'fiche_evenement'
-  | 'modifications'
-  | 'a_facturer'
-  | 'mes_absences'
-  | 'absences_rh'
-  | 'rapports'
-  | 'achats'
+  | 'dossiers' | 'catalogue' | 'styleguide' | 'tableau_de_bord' | 'chiffre_affaires' | 'affectations' | 'planning_semaine' | 'planning'
+  | 'mes_evenements' | 'fiche_evenement' | 'modifications' | 'a_facturer' | 'mes_absences' | 'absences_rh' | 'rapports' | 'achats'
+  | 'cuisine' | 'suivi' | 'reglages'
+
+// Sections du menu, dans l'ordre d'affichage.
+export const SECTIONS = ['pilotage', 'commercial', 'equipes', 'cuisine', 'administration'] as const
+export type SectionId = (typeof SECTIONS)[number]
+export const SECTION_LABELS: Record<SectionId, string> = { pilotage: 'Pilotage', commercial: 'Commercial', equipes: 'Équipes', cuisine: 'Cuisine', administration: 'Administration' }
 
 export type AppModule = {
   id: ModuleId
   label: string
   path: string
+  section: SectionId
   roles: readonly Role[]
-  available: boolean // false = pas encore construit : absent de la navigation
-  nav?: boolean // false = accessible par lien seulement (ex. la fiche d'un événement)
+  subtypes?: readonly FieldSubtype[] // employés de terrain : limité à certains métiers
+  hiddenFor?: readonly Role[] | 'tous' // accessible, mais absent du menu (on y arrive par un lien ou un onglet)
   subPaths?: readonly string[] // autres préfixes d'URL qui dépendent du même module (ex. /factures/:id pour « À facturer »)
 }
 
 const INTERNAL: readonly Role[] = ROLES
-const TERRAIN: readonly Role[] = ['employe_terrain', 'maitre_hotel']
 
 export const MODULES: readonly AppModule[] = [
-  { id: 'tableau_de_bord', label: 'Tableau de bord', path: '/tableau-de-bord', roles: ['admin_ceo'], available: true }, // US10
-  { id: 'dossiers', label: 'Dossiers', path: '/dossiers', roles: ['admin_ceo', 'commercial'], available: true }, // US12
-  { id: 'modifications', label: 'Demandes de modification', path: '/modifications', roles: ['admin_ceo'], available: true }, // US6
-  { id: 'affectations', label: 'Affectations', path: '/affectations', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
-  { id: 'planning_semaine', label: 'Planning de la semaine', path: '/planning-semaine', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US7
-  { id: 'absences_rh', label: 'Absences à valider', path: '/absences', roles: ['admin_ceo', 'rh_logistique'], available: true }, // US3
-  { id: 'planning', label: 'Mon planning', path: '/planning', roles: ['employe_terrain'], available: true }, // US5
-  { id: 'mes_evenements', label: 'Mes événements', path: '/mes-evenements', roles: ['maitre_hotel'], available: true }, // US1, US5
-  { id: 'achats', label: 'Production et achats', path: '/achats', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US9
-  { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', roles: ['admin_ceo', 'responsable_cuisine'], available: true }, // US4B
-  { id: 'a_facturer', label: 'À facturer', path: '/a-facturer', roles: ['admin_ceo', 'facturation'], available: true, subPaths: ['/factures'] }, // US8
-  { id: 'rapports', label: 'Rapports d’événements', path: '/rapports', roles: ['admin_ceo', 'commercial', 'rh_logistique', 'facturation'], available: true }, // US2
-  { id: 'mes_absences', label: 'Mes absences', path: '/mes-absences', roles: INTERNAL, available: true }, // US3
-  { id: 'fiche_evenement', label: 'Fiche événement', path: '/fiche', roles: INTERNAL, available: true, nav: false }, // US1
-  { id: 'styleguide', label: 'Guide de style', path: '/styleguide', roles: ['admin_ceo'], available: true },
+  { id: 'tableau_de_bord', label: 'Tableau de bord', path: '/tableau-de-bord', section: 'pilotage', roles: ['admin_ceo'] }, // US10
+  { id: 'chiffre_affaires', label: 'Chiffre d’affaires', path: '/chiffre-affaires', section: 'pilotage', roles: ['admin_ceo'], hiddenFor: 'tous' }, // onglet du tableau de bord
+  { id: 'suivi', label: 'Suivi des événements', path: '/suivi', section: 'pilotage', roles: ['responsable_evenementiel', 'responsable_cuisine', 'admin_ceo'], hiddenFor: ['admin_ceo'] }, // 6.3
+  { id: 'modifications', label: 'Demandes à décider', path: '/modifications', section: 'pilotage', roles: ['admin_ceo', 'responsable_evenementiel'] }, // US6, 6.4
+  { id: 'dossiers', label: 'Dossiers', path: '/dossiers', section: 'commercial', roles: ['admin_ceo', 'commercial'] }, // US12
+  { id: 'catalogue', label: 'Catalogue et prix', path: '/catalogue', section: 'commercial', roles: ['admin_ceo', 'responsable_cuisine'] }, // US4B
+  { id: 'a_facturer', label: 'Facturation', path: '/a-facturer', section: 'commercial', roles: ['admin_ceo', 'facturation'], subPaths: ['/factures'] }, // US8
+  { id: 'rapports', label: 'Rapports d’événements', path: '/rapports', section: 'commercial', roles: ['admin_ceo', 'commercial', 'rh_logistique', 'facturation'] }, // US2
+  { id: 'planning', label: 'Mon planning', path: '/planning', section: 'equipes', roles: ['employe_terrain'] }, // US5
+  { id: 'mes_evenements', label: 'Mes événements', path: '/mes-evenements', section: 'equipes', roles: ['maitre_hotel'] }, // US1, US5
+  { id: 'affectations', label: 'Affectations', path: '/affectations', section: 'equipes', roles: ['admin_ceo', 'rh_logistique'] }, // US7
+  { id: 'planning_semaine', label: 'Planning de la semaine', path: '/planning-semaine', section: 'equipes', roles: ['admin_ceo', 'rh_logistique'], hiddenFor: ['admin_ceo'] }, // US7
+  { id: 'absences_rh', label: 'Absences à valider', path: '/absences', section: 'equipes', roles: ['admin_ceo', 'rh_logistique'] }, // US3
+  { id: 'mes_absences', label: 'Mes absences', path: '/mes-absences', section: 'equipes', roles: INTERNAL, hiddenFor: ['admin_ceo'] }, // US3 (CEO : lien depuis « Absences à valider »)
+  { id: 'cuisine', label: 'Production du jour', path: '/cuisine/tablette', section: 'cuisine', roles: ['admin_ceo', 'responsable_cuisine', 'responsable_evenementiel', 'employe_terrain'], subtypes: ['cuisinier'] }, // 6.2
+  { id: 'achats', label: 'Production et achats', path: '/achats', section: 'cuisine', roles: ['admin_ceo', 'responsable_cuisine'] }, // US9
+  { id: 'reglages', label: 'Réglages', path: '/reglages', section: 'administration', roles: ['admin_ceo'] }, // 6.4
+  { id: 'fiche_evenement', label: 'Fiche événement', path: '/fiche', section: 'equipes', roles: INTERNAL, hiddenFor: 'tous' }, // US1
+  { id: 'styleguide', label: 'Guide de style', path: '/styleguide', section: 'administration', roles: ['admin_ceo'], hiddenFor: 'tous' },
 ]
 
-// Modules à afficher dans la navigation : ceux qui existent et sont autorisés pour le rôle.
-export function modulesForRole(role: Role): AppModule[] {
-  return MODULES.filter((m) => m.roles.includes(role) && m.available && m.nav !== false)
+const allowed = (m: AppModule, role: Role, subtype?: FieldSubtype | null): boolean =>
+  m.roles.includes(role) && !(role === 'employe_terrain' && m.subtypes && !(subtype && m.subtypes.includes(subtype)))
+
+// Modules du menu : autorisés pour le rôle et non masqués.
+export function modulesForRole(role: Role, subtype?: FieldSubtype | null): AppModule[] {
+  return MODULES.filter((m) => allowed(m, role, subtype) && m.hiddenFor !== 'tous' && !m.hiddenFor?.includes(role))
 }
 
-export function canAccessModule(role: Role, id: ModuleId): boolean {
-  return MODULES.some((m) => m.id === id && m.available && m.roles.includes(role))
+export function canAccessModule(role: Role, id: ModuleId, subtype?: FieldSubtype | null): boolean {
+  return MODULES.some((m) => m.id === id && allowed(m, role, subtype))
 }
 
 // Accueil de chaque rôle : l'écran qui mène à l'essentiel en 1 clic (ou 0).
@@ -98,23 +100,22 @@ const HOME_MODULE: Record<Role, ModuleId> = {
   maitre_hotel: 'mes_evenements',
   employe_terrain: 'planning',
   facturation: 'a_facturer',
+  responsable_evenementiel: 'suivi',
 }
 
 export function homePath(role: Role): string {
-  const preferred = MODULES.find((m) => m.id === HOME_MODULE[role] && m.available)
-  return preferred?.path ?? modulesForRole(role)[0]?.path ?? '/notifications'
+  return MODULES.find((m) => m.id === HOME_MODULE[role])!.path
 }
 
 // Chemin de la fiche d'un événement selon le rôle : dossier complet (prix) pour les rôles commerciaux, fiche simplifiée pour les autres.
 export const eventPath = (role: Role, eventId: string): string => (role === 'admin_ceo' || role === 'commercial' ? `/dossiers/${eventId}` : `/fiche/${eventId}`)
-export const TERRAIN_ROLES = TERRAIN
 
 // Changement de rôle en un clic : la page en cours reste-t-elle autorisée pour le nouveau rôle ?
 // Les notifications sont ouvertes à tous les rôles ; le reste dépend du module (page de liste ou page de détail).
-export function canAccessPath(role: Role, pathname: string): boolean {
+export function canAccessPath(role: Role, pathname: string, subtype?: FieldSubtype | null): boolean {
   if (pathname === '/notifications') return true
   const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`)
-  return MODULES.some((m) => m.available && m.roles.includes(role) && [m.path, ...(m.subPaths ?? [])].some(under))
+  return MODULES.some((m) => allowed(m, role, subtype) && [m.path, ...(m.subPaths ?? [])].some(under))
 }
 
 // Libellé d'un compte dans le sélecteur : « Commercial — Sophie », « Chauffeur — Luc » (le sous-type précise le rôle terrain).

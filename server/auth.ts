@@ -39,7 +39,9 @@ export const BILLING: readonly Role[] = ['admin_ceo', 'facturation']
 // US9 : production et achats.
 export const KITCHEN: readonly Role[] = ['admin_ceo', 'responsable_cuisine']
 // Tous les rôles internes (lecture de la fiche simplifiée, notifications…).
-export const ALL_ROLES: readonly Role[] = ['admin_ceo', 'commercial', 'rh_logistique', 'responsable_cuisine', 'maitre_hotel', 'employe_terrain', 'facturation']
+export const ALL_ROLES: readonly Role[] = ['admin_ceo', 'commercial', 'rh_logistique', 'responsable_cuisine', 'maitre_hotel', 'employe_terrain', 'facturation', 'responsable_evenementiel']
+// 6.3 : suivi des événements (propositions, contrôles, notes), sans aucun montant.
+export const FOLLOWERS: readonly Role[] = ['admin_ceo', 'responsable_evenementiel', 'responsable_cuisine']
 // US4B-1 : seuls ces rôles voient et modifient les prix minimum du catalogue.
 export const PRICE_EDITORS: readonly Role[] = ['admin_ceo', 'responsable_cuisine']
 

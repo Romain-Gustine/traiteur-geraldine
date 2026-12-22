@@ -9,6 +9,10 @@ import { authRoutes } from './routes/auth.ts'
 import { changeRoutes } from './routes/changes.ts'
 import { clientRoutes } from './routes/clients.ts'
 import { dashboardRoutes } from './routes/dashboard.ts'
+import { kitchenRoutes } from './routes/kitchen.ts'
+import { opsRoutes } from './routes/ops.ts'
+import { revenueRoutes } from './routes/revenue.ts'
+import { settingsRoutes } from './routes/settings.ts'
 import { eventRoutes } from './routes/events.ts'
 import { invoiceRoutes } from './routes/invoices.ts'
 import { notificationRoutes } from './routes/notifications.ts'
@@ -48,6 +52,11 @@ export function createApp(db: Db, options: { staticDir?: string } = {}) {
   app.use('/api/sheets', sheetRoutes(db))
   app.use('/api/planning', planningRoutes(db))
   app.use('/api/notifications', notificationRoutes(db))
+
+  app.use('/api/ops', opsRoutes(db))
+  app.use('/api/kitchen', kitchenRoutes(db))
+  app.use('/api/revenue', revenueRoutes(db))
+  app.use('/api/settings', settingsRoutes(db))
 
   app.use('/api', (_req, res) => void res.status(404).json({ error: 'Route inconnue.' }))
   // Production : fichiers du front, et index.html pour toute autre route (liens directs et F5 avec React Router).
