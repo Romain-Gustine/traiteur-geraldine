@@ -130,6 +130,7 @@ for (const list of LISTS) {
       if (project === 'desktop' && !s.long && m.screens > 2.05) problems.push(`${s.name} : ${m.screens.toFixed(1)} hauteurs d’écran`)
       const dir = project === 'projecteur' ? join('test-results', 'projecteur') : join('docs', 'captures', project)
       mkdirSync(dir, { recursive: true })
+      await expect(page.getByText(/^(Chargement|Contrôle en cours)…$/)).toHaveCount(0)
       await page.screenshot({ path: join(dir, `${s.name}.png`), fullPage: true })
     }
     expect(problems).toEqual([])
