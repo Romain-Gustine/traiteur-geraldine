@@ -466,3 +466,15 @@ describe('front local (proxy Vite)', () => {
     expect(res.status).toBe(200)
   })
 })
+
+describe('V2 : montants réservés au CEO', () => {
+  it.each(DEMO_ACCOUNTS.filter((a) => a.role !== 'admin_ceo').map((a) => [a.fieldSubtype ?? a.role, a.email]))('%s ne reçoit ni chiffre d’affaires, ni marge, ni réglages', async (_label, email) => {
+    const cookie = await loginAs(email)
+    const { id } = db.prepare('SELECT id FROM events LIMIT 1').get() as { id: string }
+    for (const path of ['/api/revenue', `/api/events/${id}/margin`, '/api/settings']) {
+      const r = await call('GET', path, undefined, cookie)
+      expect(r.status, path).toBe(403)
+      expect(Object.keys(r.body), path).toEqual(['error'])
+    }
+  })
+})

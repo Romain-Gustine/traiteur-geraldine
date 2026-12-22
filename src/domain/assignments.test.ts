@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverageOf, coverageText, eligibleRoles, findConflicts, isFullyCovered } from './assignments'
+import { coverageOf, coverageText, eligibleRoles, findConflicts, isFullyCovered, missingText } from './assignments'
 import { eventInterval } from './dates'
 
 const slot = eventInterval('2026-11-14', '19:00', '01:00')
@@ -47,5 +47,13 @@ describe('US7 : couverture du besoin', () => {
   })
   it('complet quand tout est couvert', () => {
     expect(isFullyCovered(coverageOf({ serveur: 1, cuisinier: 0, chauffeur: 0, vehicule: 0 }, [{ role: 'serveur', vehicle: false }]))).toBe(true)
+  })
+})
+
+describe('V2 : ce qui manque, en toutes lettres', () => {
+  it('ne cite que les postes incomplets, avec le bon pluriel', () => {
+    const lines = coverageOf({ serveur: 3, cuisinier: 1, chauffeur: 1, vehicule: 0 }, [{ role: 'serveur', vehicle: false }, { role: 'cuisinier', vehicle: false }])
+    expect(missingText(lines)).toBe('2 serveurs, 1 chauffeur')
+    expect(missingText([])).toBe('')
   })
 })

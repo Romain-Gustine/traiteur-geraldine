@@ -15,6 +15,9 @@ export type DashboardEvent = {
   guestCount: number | null
   indicators: { personnel: Indicator; vehicules: Indicator; stock: Indicator }
   staffed: boolean
+  preparing: boolean // contrôles avant départ ou validations encore en cours (veille et jour J)
+  missing: string // « 1 serveur, 1 chauffeur »
+  shortages: string[] // « Chaises : 100 en stock, 120 requis »
 }
 
 export type Dashboard = {
@@ -22,7 +25,9 @@ export type Dashboard = {
   weekEnd: string
   previousWeek: string
   nextWeek: string
-  kpis: { events: number; guests: number; staffedPct: number | null; quotesPending: number; overridesPending: number; changesPending: number; toInvoice: number }
+  kpis: { events: number; guests: number; staffedPct: number | null; quotesPending: number; overridesPending: number; changesPending: number; toInvoice: number; followUps: number }
+  today: string
+  urgent: DashboardEvent[] // rouge et orange, d'aujourd'hui à J+7
   days: { date: string; events: DashboardEvent[] }[]
 }
 

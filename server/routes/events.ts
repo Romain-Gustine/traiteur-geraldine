@@ -6,7 +6,7 @@ import { isSoldAtLoss } from '../../src/domain/margin.ts'
 import { RESOURCE_KINDS, type ResourceNeeds } from '../../src/domain/feasibility.ts'
 import { FEASIBILITY_CHECK_ID, validateOrder, type OrderContext } from '../../src/domain/orderValidation.ts'
 import { isBelowMin, isBlockingStatus, linePriceStatus, type PricedLine } from '../../src/domain/pricing.ts'
-import { QUOTE_STATE_LABELS, quoteState, type QuoteTracking, type StoredState } from '../../src/domain/quoteTracking.ts'
+import { defaultFollowUp, QUOTE_STATE_LABELS, quoteState, type QuoteTracking, type StoredState } from '../../src/domain/quoteTracking.ts'
 import { isValidLine } from '../../src/domain/quote.ts'
 import { SERVICE_TYPES } from '../../src/domain/serviceTypes.ts'
 import { canTransition, isArchivable, isEditableInPhase1 } from '../../src/domain/statuses.ts'
@@ -82,7 +82,7 @@ export function eventRoutes(db: Db) {
       onsiteContact: e.onsite_contact,
       invoiceNumber: (db.prepare('SELECT number FROM invoices WHERE event_id = ?').get(e.id) as { number: string } | undefined)?.number ?? null,
       archived: e.archived_at !== null,
-      quote: { tracking, state: quoteState(tracking, todayIso()) },
+      quote: { tracking, state: quoteState(tracking, todayIso()), defaultFollowUpOn: defaultFollowUp(todayIso(), loadSettings(db).quote_followup_days) },
       updatedAt: e.updated_at,
     }
   }

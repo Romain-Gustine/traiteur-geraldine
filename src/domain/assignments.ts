@@ -64,3 +64,8 @@ export function coverageOf(needs: ResourceNeeds, assigned: readonly { role: Assi
 
 export const coverageText = (c: CoverageLine): string => `${c.label} : ${c.assigned} / ${c.required}`
 export const isFullyCovered = (lines: readonly CoverageLine[]): boolean => lines.every((l) => l.complete)
+
+// Ce qui manque, en toutes lettres : « 1 serveur, 2 chauffeurs » ('' si tout est couvert).
+const ONE = { serveur: 'serveur', cuisinier: 'cuisinier', chauffeur: 'chauffeur', vehicule: 'véhicule' } as const
+export const missingText = (lines: readonly CoverageLine[]): string =>
+  lines.filter((l) => !l.complete).map((l) => `${l.required - l.assigned} ${ONE[l.kind]}${l.required - l.assigned > 1 ? 's' : ''}`).join(', ')

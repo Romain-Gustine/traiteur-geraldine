@@ -56,9 +56,9 @@ export function planningRoutes(db: Db) {
       stops: rows.map((e) => {
         const list = checklistsOf(db, e, req.user!)[0]
         // Modifications pas encore lues : elles restent sur l'étape tant que la notification n'est pas ouverte.
-        const changes = (db.prepare("SELECT body FROM notifications WHERE user_id = ? AND event_id = ? AND kind = 'modification' AND read_at IS NULL ORDER BY created_at").all(req.user!.id, e.id) as { body: string }[]).flatMap((n) => n.body.split('\n'))
+        const unread = db.prepare("SELECT id, body FROM notifications WHERE user_id = ? AND event_id = ? AND kind = 'modification' AND read_at IS NULL ORDER BY created_at").all(req.user!.id, e.id) as { id: string; body: string }[]
         const vehicles = db.prepare('SELECT v.name, v.plate FROM assignments a JOIN vehicles v ON v.id = a.vehicle_id WHERE a.event_id = ? ORDER BY v.name').all(e.id) as { name: string; plate: string }[]
-        return { eventId: e.id, reference: e.reference, title: titleOf(db, e), startTime: e.start_time, location: e.location, contact: e.onsite_contact, notes: e.notes, vehicles, items: list.items, changes }
+        return { eventId: e.id, reference: e.reference, title: titleOf(db, e), startTime: e.start_time, location: e.location, contact: e.onsite_contact, notes: e.notes, vehicles, items: list.items, canCheck: list.canCheck, changes: unread.flatMap((n) => n.body.split('\n')), changeIds: unread.map((n) => n.id) }
       }),
     })
   })
