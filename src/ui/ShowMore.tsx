@@ -13,7 +13,7 @@ export function usePaged<T>(items: readonly T[], size = 15, resetKey = ''): { sh
       rest > 0 ? (
         <div className="flex justify-center print:hidden">
           <Button icon={<ChevronDown className="h-5 w-5" aria-hidden />} onClick={() => setState({ key: resetKey, limit: limit + size })}>
-            Voir plus ({rest} de plus)
+            Voir plus ({rest})
           </Button>
         </div>
       ) : null,

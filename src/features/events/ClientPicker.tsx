@@ -63,10 +63,10 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
 
   if (selected) {
     return (
-      <div className={`rounded-ui border p-4 ${missing ? 'border-warn' : 'border-line'}`}>
-        <p className="font-medium">{selected.firstName} {selected.lastName}{selected.company ? ` — ${selected.company}` : ''}</p>
-        <p className="text-muted">{[selected.phone, selected.email].filter(Boolean).join(' · ') || 'Pas de coordonnées enregistrées'}</p>
-        {!disabled && <Button className="mt-3" onClick={() => onSelect(null)}>Choisir un autre client</Button>}
+      <div className={`flex flex-wrap items-center justify-between gap-3 rounded-ui border-2 p-4 ${missing ? 'border-warn-line' : 'border-line'}`}>
+        <div><p className="text-lg font-semibold">{selected.firstName} {selected.lastName}{selected.company ? `, ${selected.company}` : ''}</p>
+        <p>{[selected.phone, selected.email].filter(Boolean).join(' · ') || 'Pas de coordonnées enregistrées'}</p></div>
+        {!disabled && <Button onClick={() => onSelect(null)}>Choisir un autre client</Button>}
       </div>
     )
   }
@@ -82,7 +82,7 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
           <Input label="Adresse e-mail" type="email" value={form.email} onChange={set('email')} error={errors.email} />
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button onClick={saveNew} loading={saving}>Enregistrer ce client</Button>
+          <Button onClick={() => void saveNew()} loading={saving}>Enregistrer ce client</Button>
           <Button variant="ghost" onClick={() => setCreating(false)}>Annuler</Button>
         </div>
       </div>
@@ -90,7 +90,7 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
   }
 
   return (
-    <div className={`space-y-3 rounded-ui border p-4 ${missing ? 'border-warn border-dashed' : 'border-line'}`}>
+    <div className={`space-y-3 rounded-ui border-2 p-4 ${missing ? 'border-warn-line border-dashed' : 'border-line'}`}>
       <Input
         label="Rechercher un client existant"
         hint="Tapez un nom, un prénom, une société ou une adresse e-mail."
@@ -99,23 +99,25 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
         placeholder="Exemple : Martin"
         disabled={disabled}
       />
-      <ul className="max-h-60 divide-y divide-line overflow-auto rounded-ui border border-line">
-        {results.length === 0 && <li className="px-3 py-3 text-muted"><Search className="mr-2 inline h-4 w-4" aria-hidden />Aucun client trouvé.</li>}
+      {query.trim() && (
+      <ul className="max-h-52 divide-y divide-line overflow-auto rounded-ui border border-line">
+        {results.length === 0 && <li className="px-3 py-3"><Search className="mr-2 inline h-4 w-4" aria-hidden />Aucun client trouvé.</li>}
         {results.map((c) => (
           <li key={c.id}>
             <button type="button" onClick={() => onSelect(c)} className="min-h-11 w-full px-3 py-2 text-left hover:bg-accent-soft">
-              <span className="font-medium">{c.firstName} {c.lastName}</span>
-              {c.company && <span className="text-muted"> — {c.company}</span>}
+              <span className="font-semibold">{c.firstName} {c.lastName}</span>
+              {c.company && <span> · {c.company}</span>}
             </button>
           </li>
         ))}
       </ul>
+      )}
       {!disabled && (
         <Button icon={<UserPlus className="h-5 w-5" aria-hidden />} onClick={() => setCreating(true)}>
           Créer un nouveau client
         </Button>
       )}
-      {missing && <p className="text-sm text-warn">À compléter avant de préparer le devis.</p>}
+      {missing && <p className="text-sm font-semibold text-warn">À compléter avant de préparer le devis.</p>}
     </div>
   )
 }

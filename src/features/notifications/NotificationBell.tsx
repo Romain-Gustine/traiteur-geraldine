@@ -27,7 +27,7 @@ export function NotificationBell() {
     >
       <Bell className="h-6 w-6" aria-hidden />
       {unread > 0 && (
-        <span className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-xs font-medium text-accent-contrast">{unread > 99 ? '99+' : unread}</span>
+        <span className="absolute -right-0.5 -top-0.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1 text-sm font-bold text-accent-contrast">{unread > 99 ? '99+' : unread}</span>
       )}
     </Link>
   )

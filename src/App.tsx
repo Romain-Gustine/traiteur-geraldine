@@ -25,6 +25,11 @@ import { EventsListPage } from './features/events/EventsListPage'
 import { AppShell } from './features/layout/AppShell'
 import { StyleguidePage } from './features/styleguide/StyleguidePage'
 import { ToastProvider } from './ui'
+import { PreferencesProvider } from './features/settings/preferences'
+import { SettingsPage } from './features/settings/SettingsPage'
+import { KitchenBoardPage } from './features/kitchen/KitchenBoardPage'
+import { RevenuePage } from './features/revenue/RevenuePage'
+import { FollowUpPage } from './features/ops/FollowUpPage'
 
 function RootRedirect() {
   const { profile, loading } = useAuth()
@@ -85,6 +90,18 @@ function Routing() {
                 <Route element={<RequireModule module="tableau_de_bord" />}>
                   <Route path="/tableau-de-bord" element={<DashboardPage />} />
                 </Route>
+                <Route element={<RequireModule module="chiffre_affaires" />}>
+                  <Route path="/chiffre-affaires" element={<RevenuePage />} />
+                </Route>
+                <Route element={<RequireModule module="suivi" />}>
+                  <Route path="/suivi" element={<FollowUpPage />} />
+                </Route>
+                <Route element={<RequireModule module="cuisine" />}>
+                  <Route path="/cuisine/tablette" element={<KitchenBoardPage />} />
+                </Route>
+                <Route element={<RequireModule module="reglages" />}>
+                  <Route path="/reglages" element={<SettingsPage />} />
+                </Route>
                 <Route element={<RequireModule module="modifications" />}>
                   <Route path="/modifications" element={<ChangeRequestsPage />} />
                 </Route>
@@ -104,11 +121,13 @@ function Routing() {
 export default function App() {
   return (
     <BrowserRouter>
+      <PreferencesProvider>
       <ToastProvider>
         <AuthProvider>
           <Routing />
         </AuthProvider>
       </ToastProvider>
+      </PreferencesProvider>
     </BrowserRouter>
   )
 }

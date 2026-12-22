@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { listAuditForEvent, type AuditEntry } from '../../data/auditLog'
 import { formatDateTime } from '../../domain/format'
-import { Card } from '../../ui'
+import { STATUS_LABELS } from '../../domain/statuses'
+import { PROPOSAL_STATUS_LABELS } from '../../domain/proposals'
+import { Card, usePaged } from '../../ui'
 
 const FIELD_LABELS: Record<string, string> = {
   status: 'Statut',
@@ -28,6 +30,12 @@ const FIELD_LABELS: Record<string, string> = {
   besoin_cuisinier: 'Besoin en cuisiniers',
   besoin_chauffeur: 'Besoin en chauffeurs',
   besoin_vehicule: 'Besoin en véhicules',
+  suivi_devis: 'Suivi du devis',
+  archive: 'Archives',
+  note: 'Note',
+  proposition_rh: 'Proposition, personnel',
+  proposition_logistique: 'Proposition, véhicules et matériel',
+  proposition_cuisine: 'Proposition, cuisine',
 }
 
 // Historique : qui a modifié quoi, et quand (lisible par admin_ceo et commercial).
@@ -38,27 +46,25 @@ export function HistoryPanel({ eventId, refreshKey }: { eventId: string; refresh
     listAuditForEvent(eventId).then(setEntries).catch(() => setEntries([]))
   }, [eventId, refreshKey])
 
-  const label = (f: string) => FIELD_LABELS[f] ?? (f.startsWith('article_') ? `Article critique « ${f.slice(8)} »` : f)
+  // Les codes internes (« en_cours », « a_valider ») s'affichent en toutes lettres.
+  const value = (v: string | null) => (v === null || v === '' ? '(vide)' : ((STATUS_LABELS as Record<string, string>)[v] ?? (PROPOSAL_STATUS_LABELS as Record<string, string>)[v] ?? v))
+  const label = (f: string) => FIELD_LABELS[f] ?? (f.startsWith('controle_') ? `Contrôle « ${f.slice(9)} »` : null) ?? (f.startsWith('article_') ? `Article critique « ${f.slice(8)} »` : f)
   const visible = (entries ?? []).filter((e) => !['id', 'created_by', 'created_at', 'reference', 'event_id', 'product_id', 'position', 'updated_at'].includes(e.field))
 
+  const { shown, more } = usePaged(visible, 10)
   return (
-    <Card title="Historique des modifications">
-      {entries === null ? (
-        <p className="text-muted">Chargement…</p>
-      ) : visible.length === 0 ? (
-        <p className="text-muted">Aucune modification enregistrée pour l’instant.</p>
-      ) : (
-        <ul className="divide-y divide-line text-sm">
-          {visible.map((e) => (
+    <Card title="Historique">
+      {entries === null ? <p>Chargement…</p> : visible.length === 0 ? <p>Aucune modification enregistrée pour l’instant.</p> : (
+        <ul className="divide-y divide-line">
+          {shown.map((e) => (
             <li key={e.id} className="py-2">
-              <span className="text-muted">{formatDateTime(e.changedAt)}{e.changedBy ? ` · ${e.changedBy}` : ''}</span> — <span className="font-medium">{label(e.field)}</span>
-              {e.oldValue !== null || e.newValue !== null ? (
-                <span> : {e.oldValue ?? '(vide)'} → {e.newValue ?? '(vide)'}</span>
-              ) : null}
+              <p><span className="font-semibold">{label(e.field)}</span>{(e.oldValue !== null || e.newValue !== null) && ` : ${e.oldValue !== null ? `${value(e.oldValue)} → ` : ''}${value(e.newValue)}`}</p>
+              <p className="text-sm text-muted">{formatDateTime(e.changedAt)}{e.changedBy ? ` · ${e.changedBy}` : ''}</p>
             </li>
           ))}
         </ul>
       )}
+      {more && <div className="mt-4">{more}</div>}
     </Card>
   )
 }

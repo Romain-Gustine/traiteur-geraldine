@@ -2,7 +2,7 @@
 
 /* ------------------------------------------------------------------
    Design tokens : TOUT se change ici (couleurs, polices, tailles, rayons, espacements).
-   Contrastes vérifiés par src/ui/contrast.test.ts (WCAG AA, deux modes de couleur).
+   Contrastes vérifiés par server/contrast.test.ts (WCAG AA, deux modes de couleur).
    ------------------------------------------------------------------ */
 :root {
   /* Surfaces et texte */
@@ -54,6 +54,7 @@
   --sidebar-w: 16.5rem;
   --nav-h: 2.75rem; /* hauteur d'une entrée de menu */
   --nav-gap: 0.75rem;
+  --nav-label: 1.5rem;
 }
 
 /* Couleurs adaptées aux daltoniens (Paramètres) : base Okabe-Ito. On n'oppose plus le vert au rouge :
@@ -76,7 +77,7 @@
 }
 
 /* L'écran d'un portable ou d'un projecteur est peu haut : le menu se resserre pour rester entièrement visible. */
-@media (max-height: 880px) {
+@media (max-height: 960px) {
   :root {
     --nav-h: 2.25rem;
     --nav-gap: 0.375rem;
@@ -86,6 +87,12 @@
   :root {
     --nav-h: 2rem;
     --nav-gap: 0.125rem;
+  }
+}
+@media (max-height: 740px) {
+  :root {
+    --nav-h: 1.875rem;
+    --nav-label: 1.25rem;
   }
 }
 
@@ -219,6 +226,10 @@ dialog::backdrop {
     flex-shrink: 0;
     color: var(--c-muted);
     text-align: left;
+  }
+  .table-fiches td.secondaire,
+  .table-fiches td:empty {
+    display: none;
   }
   .table-fiches td:first-child {
     font-size: 1.1875rem;

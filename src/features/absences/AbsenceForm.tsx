@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createAbsence } from '../../data/absences'
 import { ApiError } from '../../data/http'
 import { ABSENCE_TYPE_LABELS, allowedTypes, checkAbsenceInput, type AbsenceType } from '../../domain/absences'
-import { Button, Input, Select, Textarea, useToast } from '../../ui'
+import { Alert, Button, Input, Select, Textarea, useToast } from '../../ui'
 
 // US3 : formulaire de demande (début, fin, type, commentaire facultatif). Réutilisé par l'employé (pour lui)
 // et par les RH (pour le compte d'un employé : `userId`).
@@ -45,8 +45,8 @@ export function AbsenceForm({ isFlexiJob, userId, onCreated, submitLabel }: { is
         {types.map((t) => <option key={t} value={t}>{ABSENCE_TYPE_LABELS[t]}</option>)}
       </Select>
       <Textarea label="Commentaire (facultatif)" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} />
-      {error && <p role="alert" className="text-danger">{error}</p>}
-      <Button variant="primary" className="w-full sm:w-auto" loading={busy} onClick={submit}>{submitLabel}</Button>
+      {error && <Alert live tone="danger">{error}</Alert>}
+      <Button variant="primary" className="w-full sm:w-auto" loading={busy} onClick={() => void submit()}>{submitLabel}</Button>
     </div>
   )
 }

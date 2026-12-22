@@ -1,28 +1,30 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CircleAlert, FileText, RefreshCw } from 'lucide-react'
+import { ChevronRight, FileText, RefreshCw } from 'lucide-react'
 import { ApiError } from '../../data/http'
 import { generateOrders, getPlan, listOrders, type OrderSummary, type Plan } from '../../data/purchasing'
 import { addDays } from '../../domain/dates'
-import { formatDate, formatDateTime, formatQuantity, todayIso } from '../../domain/format'
+import { formatDate, formatDateTime, formatQuantity, formatWeekdayShort, todayIso } from '../../domain/format'
 import { PO_STATUS_LABELS } from '../../domain/purchasing'
-import { Badge, Button, Card, ConfirmModal, EmptyState, Input, Table, useToast, type Column } from '../../ui'
+import { Alert, Badge, Button, Card, ConfirmModal, Disclosure, EmptyState, Input, PageHeader, Search, Switch, Table, Tabs, matches, usePaged, useToast } from '../../ui'
 import { RecipesTab } from './RecipesTab'
 import { StockTab } from './StockTab'
 
-type Tab = 'plan' | 'bons' | 'stock' | 'recettes'
+type Tab = 'preparer' | 'acheter' | 'alertes' | 'bons' | 'stock' | 'recettes'
 
-// US9 : production et achats pour une date ou une période. Préparations (produit, portions) et achats (nécessaire, stock,
-// à acheter) calculés depuis les dossiers Commandé et En cours ; recette incomplète = produit bloqué, signalé clairement.
+// US9 : production et achats d'une période, calculés depuis les dossiers Commandé et En cours. Un onglet par question :
+// que préparer, qu'acheter, qu'est-ce qui coince. Une recette incomplète bloque son produit et devient une alerte.
 export function PurchasingPage() {
   const toast = useToast()
-  const [tab, setTab] = useState<Tab>('plan')
+  const [tab, setTab] = useState<Tab>('preparer')
   const [from, setFrom] = useState(todayIso())
   const [to, setTo] = useState(addDays(todayIso(), 7))
   const [plan, setPlan] = useState<Plan | null>(null)
   const [orders, setOrders] = useState<OrderSummary[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const [query, setQuery] = useState('')
 
   const calculate = useCallback(() => {
     setPlan(null)
@@ -41,8 +43,9 @@ export function PurchasingPage() {
     setBusy(true)
     try {
       const r = await generateOrders(from, to)
-      toast.success(`${r.orders.length} bon${r.orders.length > 1 ? 's' : ''} de commande généré${r.orders.length > 1 ? 's' : ''} (un par fournisseur), en brouillon.`)
+      toast.success(`${r.orders.length} bon${r.orders.length > 1 ? 's' : ''} de commande créé${r.orders.length > 1 ? 's' : ''}, un par fournisseur.`)
       setTab('bons')
+      calculate()
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Les bons de commande n’ont pas pu être générés.')
     } finally {
@@ -50,123 +53,133 @@ export function PurchasingPage() {
     }
   }
 
-  const purchaseCols: Column<Plan['purchases'][number]>[] = [
-    { header: 'Ingrédient', cell: (p) => <span className="font-medium">{p.name}</span> },
-    { header: 'Nécessaire', cell: (p) => `${formatQuantity(p.needed)} ${p.unit}`, className: 'text-right' },
-    { header: 'En stock', cell: (p) => `${formatQuantity(p.stock)} ${p.unit}`, className: 'text-right' },
-    { header: 'À acheter', cell: (p) => <span className={p.toBuy > 0 ? 'font-medium' : 'text-muted'}>{p.toBuy > 0 ? `${formatQuantity(p.toBuy)} ${p.unit}` : 'Rien'}</span>, className: 'text-right' },
-    { header: 'Fournisseur', cell: (p) => p.supplier ?? '—' },
-    { header: 'Stock', cell: (p) => (p.belowMin ? <Badge tone="warn">Sous le minimum</Badge> : <span className="text-muted">Correct</span>) },
-  ]
+  // Achats regroupés par fournisseur ; par défaut, seulement ce qui doit être acheté.
+  const groups = useMemo(() => {
+    const m = new Map<string, Plan['purchases']>()
+    for (const p of plan?.purchases ?? []) {
+      if (!showAll && p.toBuy <= 0) continue
+      const k = p.supplier ?? 'Sans fournisseur'
+      m.set(k, [...(m.get(k) ?? []), p])
+    }
+    return [...m].sort(([a], [b]) => a.localeCompare(b, 'fr'))
+  }, [plan, showAll])
+  const preps = usePaged(plan?.preparations ?? [], 15, plan?.from)
+  const orderPage = usePaged((orders ?? []).filter((o) => matches(query, o.number, o.supplier)), 10, query)
+  const differences = plan?.lastGenerated?.differences ?? []
+  const alerts = (plan?.blocked.length ?? 0) + (differences.length > 0 ? 1 : 0) + (plan?.belowMinimum.length ? 1 : 0)
+  const planned = tab === 'preparer' || tab === 'acheter' || tab === 'alertes'
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-4xl">Production et achats</h1>
+    <div className="space-y-5">
+      <PageHeader title="Production et achats">
+        {tab === 'acheter' && plan && plan.purchases.some((p) => p.toBuy > 0) && <Button variant="primary" icon={<FileText className="h-5 w-5" aria-hidden />} loading={busy} onClick={() => (plan.blocked.length > 0 ? setConfirm(true) : void generate())}>Générer les bons de commande</Button>}
+      </PageHeader>
+      <Tabs label="Sections" value={tab} onChange={setTab} tabs={[
+        { id: 'preparer', label: 'À préparer' }, { id: 'acheter', label: 'À acheter' }, { id: 'alertes', label: 'Alertes', count: alerts, tone: alerts > 0 ? 'warn' : undefined },
+        { id: 'bons', label: 'Bons de commande' }, { id: 'stock', label: 'Stock' }, { id: 'recettes', label: 'Recettes' },
+      ]} />
 
-      <div role="tablist" aria-label="Sections" className="flex flex-wrap gap-2">
-        {([['plan', 'Production et achats'], ['bons', 'Bons de commande'], ['stock', 'Stock'], ['recettes', 'Fiches recettes']] as const).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`min-h-12 flex-1 rounded-ui border px-4 text-lg font-medium sm:flex-none ${tab === id ? 'border-accent bg-accent text-accent-contrast' : 'border-line bg-surface hover:bg-accent-soft'}`}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {planned && (
+        <div className="grid gap-3 sm:grid-cols-[11rem_11rem_auto_1fr] sm:items-end max-sm:grid-cols-2">
+          <Input label="Du" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input label="Au (inclus)" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Button className="max-sm:col-span-2" icon={<RefreshCw className="h-5 w-5" aria-hidden />} onClick={calculate}>Calculer</Button>
+        </div>
+      )}
+      {planned && !plan && <p>Calcul en cours…</p>}
+      {planned && plan && tab !== 'alertes' && (
+        <Disclosure summary={`${plan.events.length} événement${plan.events.length > 1 ? 's' : ''} inclus`}>
+          {plan.events.length === 0 ? <p>Aucune commande du {formatDate(plan.from)} au {formatDate(plan.to)}.</p> : (
+            <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+              {plan.events.map((e) => <li key={e.id} className="border-b border-line"><Link className="flex min-h-11 items-center justify-between gap-3 text-accent-ink underline underline-offset-4" to={`/fiche/${e.id}`}>{e.reference}<span>{formatWeekdayShort(e.date)}, {e.guests} pers.</span></Link></li>)}
+            </ul>
+          )}
+        </Disclosure>
+      )}
 
-      {tab === 'plan' && (
+      {tab === 'preparer' && plan && (plan.preparations.length === 0 ? <EmptyState title="Rien à préparer sur cette période" text="Choisissez une période plus longue." /> : (
         <>
-          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <Input label="Du" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            <Input label="Au (inclus)" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            <Button icon={<RefreshCw className="h-5 w-5" aria-hidden />} onClick={calculate}>Recalculer</Button>
-          </div>
+          <Table caption="Préparations" rows={preps.shown} rowKey={(p) => p.productId} columns={[
+            { header: 'Plat', cell: (p) => <span className="font-semibold">{p.name}</span> },
+            { header: 'Portions', cell: (p) => <strong className="text-lg">{formatQuantity(p.portions)}</strong>, numeric: true },
+            { header: 'Événements', cell: (p) => p.events, numeric: true, secondary: true },
+          ]} />
+          {preps.more}
+        </>
+      ))}
 
-          {!plan ? (
-            <p className="text-muted">Calcul en cours…</p>
-          ) : (
-            <>
-              <p className="text-muted">{plan.events.length} événement{plan.events.length > 1 ? 's' : ''} commandé{plan.events.length > 1 ? 's' : ''} ou en cours du {formatDate(plan.from)} au {formatDate(plan.to)}{plan.events.length > 0 && <> :{' '}
-                {plan.events.map((e, i) => <span key={e.id}>{i > 0 && ', '}<Link className="text-accent underline" to={`/fiche/${e.id}`}>{e.reference}</Link> ({formatDate(e.date)})</span>)}</>}.</p>
-
-              {plan.lastGenerated && (
-                <div role="status" className={`rounded-ui border p-4 ${plan.lastGenerated.differences.length > 0 ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-surface text-muted'}`}>
-                  <p className="font-medium">Dernière liste générée le {formatDateTime(plan.lastGenerated.at)}</p>
-                  {plan.lastGenerated.differences.length === 0 ? <p>Aucun écart depuis : la liste est à jour.</p> : (
-                    <>
-                      <p>Des commandes ont changé depuis. Écarts à prendre en compte :</p>
-                      <ul className="ml-5 mt-1 list-disc">{plan.lastGenerated.differences.map((d) => <li key={d}>{d}</li>)}</ul>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {plan.blocked.length > 0 && (
-                <div role="alert" className="rounded-ui border border-danger bg-danger-bg p-4 text-danger">
-                  <p className="flex items-center gap-2 font-medium"><CircleAlert className="h-5 w-5" aria-hidden /> Calcul impossible pour {plan.blocked.length} produit{plan.blocked.length > 1 ? 's' : ''} : fiche recette incomplète</p>
-                  <ul className="ml-7 mt-2 list-disc space-y-1">{plan.blocked.map((b) => <li key={b.productId}>{b.reason}</li>)}</ul>
-                  <button type="button" className="mt-2 min-h-11 font-medium underline" onClick={() => setTab('recettes')}>Compléter les fiches recettes</button>
-                </div>
-              )}
-
-              <Card title="À préparer">
-                {plan.preparations.length === 0 ? <p className="text-muted">Aucune préparation calculée sur cette période.</p> : (
-                  <Table caption="Préparations" rows={plan.preparations} rowKey={(p) => p.productId}
-                    columns={[{ header: 'Produit', cell: (p) => <span className="font-medium">{p.name}</span> }, { header: 'Portions', cell: (p) => formatQuantity(p.portions), className: 'text-right' }, { header: 'Dossiers', cell: (p) => p.events, className: 'text-right' }]} />
-                )}
-              </Card>
-
-              <Card title="À acheter">
-                {plan.purchases.length === 0 ? <EmptyState title="Aucun achat calculé" text="Aucun produit calculable sur cette période." /> : <Table caption="Achats" rows={plan.purchases} rowKey={(p) => p.ingredientId} columns={purchaseCols} />}
-              </Card>
-
-              {plan.belowMinimum.length > 0 && (
-                <Card title="Sous le stock minimum">
-                  <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
-                    {plan.belowMinimum.map((i) => <li key={i.id} className="flex justify-between gap-3 border-b border-line py-1"><span>{i.name}</span><span className="text-warn">{formatQuantity(i.stock)} / minimum {formatQuantity(i.minStock)} {i.unit}</span></li>)}
-                  </ul>
-                </Card>
-              )}
-
-              <div>
-                <Button variant="primary" icon={<FileText className="h-5 w-5" aria-hidden />} loading={busy} onClick={() => (plan.blocked.length > 0 ? setConfirm(true) : void generate())}>Générer les bons de commande</Button>
-              </div>
-              <ConfirmModal
-                open={confirm}
-                title="Générer les bons de commande ?"
-                message={`${plan.blocked.length} produit${(plan.blocked.length ?? 0) > 1 ? 's sont bloqués' : ' est bloqué'} (fiche recette incomplète) : leurs ingrédients ne figureront pas dans les bons. Complétez d’abord les fiches si vous le pouvez.`}
-                confirmLabel="Générer quand même"
-                onConfirm={generate}
-                onCancel={() => setConfirm(false)}
-              />
-            </>
+      {tab === 'acheter' && plan && (
+        <>
+          <div className="max-w-md"><Switch label="Tout afficher" hint="Montre aussi ce qui est déjà en stock" checked={showAll} onChange={setShowAll} /></div>
+          {groups.length === 0 ? <EmptyState title="Rien à acheter" text="Le stock couvre toute la période." /> : (
+            <div className="space-y-3">
+              {groups.map(([supplier, lines], i) => (
+                <Disclosure key={supplier} open={i === 0} summary={<span className="flex items-center justify-between gap-3"><span className="text-lg">{supplier}</span><span>{lines.length} article{lines.length > 1 ? 's' : ''}</span></span>}>
+                  <Table caption={`Achats chez ${supplier}`} rows={lines} rowKey={(p) => p.ingredientId} columns={[
+                    { header: 'Ingrédient', cell: (p) => <span className="font-semibold">{p.name}</span> },
+                    { header: 'À acheter', cell: (p) => <strong className="text-lg">{p.toBuy > 0 ? `${formatQuantity(p.toBuy)} ${p.unit}` : 'Rien'}</strong>, numeric: true },
+                    { header: 'Nécessaire', cell: (p) => `${formatQuantity(p.needed)} ${p.unit}`, numeric: true, secondary: true },
+                    { header: 'En stock', cell: (p) => `${formatQuantity(p.stock)} ${p.unit}`, numeric: true, secondary: true },
+                  ]} />
+                </Disclosure>
+              ))}
+            </div>
           )}
         </>
       )}
 
-      {tab === 'bons' &&
-        (orders === null ? (
-          <p className="text-muted">Chargement…</p>
-        ) : orders.length === 0 ? (
-          <EmptyState title="Aucun bon de commande" text="Générez-les depuis l’onglet « Production et achats »." />
-        ) : (
+      {tab === 'alertes' && plan && (alerts === 0 ? <EmptyState title="Aucune alerte" text="Les recettes sont complètes et le stock est suffisant." /> : (
+        <div className="space-y-4">
+          {plan.blocked.map((b) => <Alert key={b.productId} tone="danger" title={`${b.name} : recette incomplète, ${formatQuantity(b.portions)} portions non calculées`}><button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => setTab('recettes')}>Compléter la recette</button></Alert>)}
+          {differences.length > 0 && (
+            <Alert tone="warn" title="Des commandes ont changé depuis les derniers bons">
+              <p>Bons générés le {formatDateTime(plan.lastGenerated!.at)}. À prendre en compte :</p>
+              <ul className="mt-1 space-y-1 font-semibold">{differences.slice(0, 6).map((d) => <li key={d}>{d}</li>)}</ul>
+              {differences.length > 6 && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-2 font-semibold underline underline-offset-4">Voir les {differences.length - 6} autres écarts</summary><ul className="space-y-1 font-semibold">{differences.slice(6).map((d) => <li key={d}>{d}</li>)}</ul></details>}
+            </Alert>
+          )}
+          {plan.belowMinimum.length > 0 && (
+            <Alert tone="warn" title={`${plan.belowMinimum.length} ingrédient${plan.belowMinimum.length > 1 ? 's' : ''} sous le stock minimum`}>
+              <ul className="space-y-1">{plan.belowMinimum.map((i) => <li key={i.id}><strong>{i.name}</strong> : {formatQuantity(i.stock)} {i.unit}, minimum {formatQuantity(i.minStock)}</li>)}</ul>
+            </Alert>
+          )}
+        </div>
+      ))}
+
+      {tab === 'bons' && (orders === null ? <p>Chargement…</p> : orders.length === 0 ? <EmptyState title="Aucun bon de commande" text="Créez-les depuis l’onglet « À acheter »." /> : (
+        <>
+          <Search className="max-w-md" label="Fournisseur ou numéro" value={query} onChange={setQuery} />
+          {orderPage.shown.length === 0 && <EmptyState title="Aucun bon trouvé" />}
           <ul className="space-y-3">
-            {orders.map((o) => (
+            {orderPage.shown.map((o) => (
               <li key={o.id}>
-                <Link to={`/achats/bons/${o.id}`} className="block rounded-ui focus-visible:outline-accent">
-                  <Card className="flex flex-wrap items-center justify-between gap-3 hover:bg-accent-soft">
-                    <div>
-                      <p className="text-xl font-medium">{o.number} · {o.supplier}</p>
-                      <p className="text-sm text-muted">{o.lines} ligne{o.lines > 1 ? 's' : ''} · période du {formatDate(o.periodStart)} au {formatDate(o.periodEnd)} · créé le {formatDateTime(o.createdAt)}</p>
+                <Link to={`/achats/bons/${o.id}`} className="block rounded-ui">
+                  <Card className="flex items-center gap-4 hover:bg-accent-soft">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
+                      <div><h2>{o.supplier}</h2><p>{o.number} · {o.lines} article{o.lines > 1 ? 's' : ''}</p></div>
+                      <Badge tone={o.status === 'envoye' ? 'ok' : 'warn'}>{PO_STATUS_LABELS[o.status]}</Badge>
                     </div>
-                    <Badge tone={o.status === 'envoye' ? 'ok' : 'warn'}>{PO_STATUS_LABELS[o.status]}</Badge>
+                    <ChevronRight className="h-6 w-6 shrink-0" aria-hidden />
                   </Card>
                 </Link>
               </li>
             ))}
           </ul>
-        ))}
+          {orderPage.more}
+        </>
+      ))}
 
       {tab === 'stock' && <StockTab />}
       {tab === 'recettes' && <RecipesTab onChanged={calculate} />}
+
+      <ConfirmModal
+        open={confirm}
+        title="Générer les bons de commande ?"
+        message={`${plan?.blocked.length ?? 0} recette${(plan?.blocked.length ?? 0) > 1 ? 's sont incomplètes' : ' est incomplète'} : ces ingrédients ne figureront pas dans les bons.`}
+        confirmLabel="Générer quand même"
+        onConfirm={() => void generate()}
+        onCancel={() => setConfirm(false)}
+      />
     </div>
   )
 }

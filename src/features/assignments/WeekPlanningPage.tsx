@@ -2,66 +2,61 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getWeekPlanning, type WeekDay } from '../../data/assignments'
+import { ASSIGN_ROLE_LABELS, missingText } from '../../domain/assignments'
 import { addDays, mondayOf } from '../../domain/dates'
-import { ASSIGN_ROLE_LABELS } from '../../domain/assignments'
 import { formatDate, formatTime, formatWeekdayShort, todayIso } from '../../domain/format'
-import { Badge, Button, Card, useToast } from '../../ui'
-import { CoverageChips } from './CoverageChips'
+import { Badge, Button, Disclosure, EmptyState, PageHeader, Tabs, buttonClass, useToast } from '../../ui'
+import { missingTone } from './AssignmentsPage'
 
-// US7-6 : vue de la semaine (lundi → dimanche) pour la logistique : qui est affecté où.
+// US7-6 : la semaine de l'équipe, un jour à la fois. Le détail des personnes s'ouvre événement par événement.
 export function WeekPlanningPage() {
   const toast = useToast()
-  const [start, setStart] = useState(mondayOf(todayIso()))
+  const today = todayIso()
+  const [start, setStart] = useState(mondayOf(today))
   const [days, setDays] = useState<WeekDay[] | null>(null)
+  const [day, setDay] = useState(today)
 
   useEffect(() => {
-    setDays(null)
-    getWeekPlanning(start).then((r) => setDays(r.days)).catch(() => {
+    getWeekPlanning(start).then((r) => {
+      setDays(r.days)
+      setDay((d) => (r.days.some((x) => x.date === d) ? d : (r.days.find((x) => x.date === todayIso()) ?? r.days.find((x) => x.events.length > 0) ?? r.days[0]).date))
+    }).catch(() => {
       setDays([])
       toast.error('Impossible de charger le planning de la semaine.')
     })
   }, [start, toast])
+  const events = days?.find((d) => d.date === day)?.events ?? []
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-4xl">Planning de la semaine</h1>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button icon={<ChevronLeft className="h-5 w-5" aria-hidden />} onClick={() => setStart(addDays(start, -7))}>Semaine précédente</Button>
-        <p className="font-medium">Du {formatDate(start)} au {formatDate(addDays(start, 6))}</p>
-        <Button onClick={() => setStart(addDays(start, 7))}>Semaine suivante <ChevronRight className="h-5 w-5" aria-hidden /></Button>
-        <Button variant="ghost" onClick={() => setStart(mondayOf(todayIso()))}>Cette semaine</Button>
-      </div>
-      {days === null ? (
-        <p className="text-muted">Chargement…</p>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {days.map((d) => (
-            <Card key={d.date} title={formatWeekdayShort(d.date)}>
-              {d.events.length === 0 ? (
-                <p className="text-muted">Aucun événement.</p>
-              ) : (
-                <ul className="space-y-4">
-                  {d.events.map((e) => (
-                    <li key={e.id} className="space-y-2 border-b border-line pb-4 last:border-0 last:pb-0">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Link to={`/affectations/${e.id}`} className="font-medium text-accent underline">{e.title}</Link>
-                        {e.complete ? <Badge tone="ok">Complet</Badge> : <Badge tone="warn">À compléter</Badge>}
-                      </div>
-                      <p className="text-sm text-muted">{formatTime(e.startTime)}–{formatTime(e.endTime)} · {e.location}</p>
-                      <CoverageChips lines={e.coverage} />
-                      {(e.people.length > 0 || e.vehicles.length > 0) && (
-                        <p className="text-sm">
-                          {e.people.map((p) => `${p.name} (${ASSIGN_ROLE_LABELS[p.role].toLowerCase()})`).join(', ')}
-                          {e.vehicles.length > 0 && <span className="text-muted"> · Véhicules : {e.vehicles.join(', ')}</span>}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          ))}
-        </div>
+    <div className="space-y-5">
+      <PageHeader title="Planning de la semaine" text={`Du ${formatDate(start)} au ${formatDate(addDays(start, 6))}`}>
+        <Button aria-label="Semaine précédente" onClick={() => setStart(addDays(start, -7))}><ChevronLeft className="h-5 w-5" aria-hidden /></Button>
+        <Button onClick={() => { setStart(mondayOf(today)); setDay(today) }}>Cette semaine</Button>
+        <Button aria-label="Semaine suivante" onClick={() => setStart(addDays(start, 7))}><ChevronRight className="h-5 w-5" aria-hidden /></Button>
+      </PageHeader>
+      {days === null ? <p>Chargement…</p> : days.length === 0 ? <EmptyState title="Planning indisponible" text="Réessayez dans un instant." /> : (
+        <>
+          <Tabs label="Jour" value={day} onChange={setDay} tabs={days.map((d) => ({ id: d.date, label: d.date === today ? 'Aujourd’hui' : formatWeekdayShort(d.date), count: d.events.length, tone: d.events.some((e) => !e.complete && missingTone(e) !== 'info') ? 'warn' as const : undefined }))} />
+          {events.length === 0 ? <EmptyState title="Aucun événement ce jour" /> : (
+            <ul className="space-y-3">
+              {events.map((e) => (
+                <li key={e.id}>
+                  <Disclosure summary={
+                    <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-1">
+                      <span><span className="mr-3 text-lg tabular-nums">{formatTime(e.startTime)}</span>{e.title}</span>
+                      <Badge tone={missingTone(e)}>{e.complete ? 'Équipe complète' : `Il manque ${missingText(e.coverage)}`}</Badge>
+                    </span>
+                  }>
+                    <p>{formatTime(e.startTime)} – {formatTime(e.endTime)}, {e.location}</p>
+                    {e.people.length > 0 ? <ul className="mt-3 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">{e.people.map((p) => <li key={p.name} className="border-b border-line py-1.5"><strong>{p.name}</strong>, {ASSIGN_ROLE_LABELS[p.role].toLowerCase()}</li>)}</ul> : <p className="mt-3">Personne n’est encore affecté.</p>}
+                    {e.vehicles.length > 0 && <p className="mt-3">Véhicules : {e.vehicles.join(', ')}</p>}
+                    <Link to={`/affectations/${e.id}`} className={buttonClass('secondary', 'mt-4')}>Affecter l’équipe</Link>
+                  </Disclosure>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   )

@@ -13,7 +13,7 @@ type Props<T> = { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; c
 // Tableau : en-têtes teintés et fixes (longues listes), lignes alternées de 48 px. Sur téléphone, une fiche par ligne (index.css).
 export function Table<T>({ columns, rows, rowKey, caption }: Props<T>) {
   const long = rows.length > 15
-  const cls = (c: Column<T>) => `${c.numeric ? 'md:text-right tabular-nums' : ''} ${c.secondary ? 'max-md:hidden md:max-xl:hidden' : ''} ${c.className ?? ''}`
+  const cls = (c: Column<T>) => `${c.numeric ? 'md:text-right tabular-nums' : ''} ${c.secondary ? 'secondaire max-xl:hidden' : ''} ${c.className ?? ''}`
   return (
     <div className={`overflow-auto rounded-ui border border-line bg-surface shadow-soft ${long ? 'md:max-h-[75vh]' : ''}`}>
       <table className="table-fiches w-full border-separate border-spacing-0 text-left">

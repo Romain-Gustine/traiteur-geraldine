@@ -15,7 +15,7 @@ export function ReportView({ r }: { r: ReportFields & { author: string; sentAt: 
     <dl className="space-y-4">
       {REPORT_FIELDS.map((f) => (
         <div key={f.key}>
-          <dt className="text-sm text-muted">{f.label}</dt>
+          <dt className="font-semibold">{f.label}</dt>
           <dd className="whitespace-pre-line text-lg">{r[f.key] || '—'}</dd>
         </div>
       ))}
@@ -46,12 +46,13 @@ export function ReportSection({ eventId, status, assignedMaitreHotel = false }: 
     void load()
   }, [load, status])
 
+  if (access === undefined) return <p>Chargement…</p>
   if (!access) return null
   if (status !== 'en_cours' && status !== 'cloture') return null
   const rep = access.report
   if (!access.canWrite && !rep) {
     // Lecteur sans rapport envoyé : on le dit, sans bruit. L'auteur qui ne peut pas écrire voit la raison.
-    return <Card title="Rapport d’événement"><p className="text-muted">{access.reason?.startsWith('Seul le maître') ? 'Aucun rapport n’a encore été envoyé pour cet événement.' : (access.reason ?? 'Aucun rapport.')}</p></Card>
+    return <Card title="Rapport d’événement"><p>{access.reason?.startsWith('Seul le maître') ? 'Aucun rapport n’a encore été envoyé pour cet événement.' : (access.reason ?? 'Aucun rapport.')}</p></Card>
   }
 
   const save = async () => {
@@ -86,10 +87,10 @@ export function ReportSection({ eventId, status, assignedMaitreHotel = false }: 
       {access.canWrite ? (
         <div className="space-y-5">
           {REPORT_FIELDS.map((f) => (
-            <Textarea key={f.key} label={f.label} hint={f.hint} rows={5} value={form[f.key]} maxLength={4000} onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))} />
+            <Textarea key={f.key} label={f.label} hint={f.hint} rows={3} value={form[f.key]} maxLength={4000} onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))} />
           ))}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button variant="secondary" loading={busy === 'save'} onClick={save}>Enregistrer le brouillon</Button>
+            <Button loading={busy === 'save'} onClick={save}>Enregistrer le brouillon</Button>
             <Button variant="primary" icon={<Send className="h-5 w-5" aria-hidden />} loading={busy === 'send'} onClick={() => setConfirm(true)}>Envoyer le rapport</Button>
           </div>
         </div>

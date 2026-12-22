@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { ApiError } from '../../data/http'
 import { grantOverride, requestOverride, revokeOverride, type QuoteLine } from '../../data/quoteLines'
 import { formatDateTime, formatEuro } from '../../domain/format'
+import { isOffered } from '../../domain/margin'
 import type { Role } from '../../domain/roles'
-import { Badge, Button, Textarea, useToast } from '../../ui'
+import { Alert, Button, Modal, Textarea, useToast } from '../../ui'
 
-// US4B-2 / US4B-3 : signalement d'une ligne sous le prix minimum, demande et octroi de dérogation.
-// Rien n'est affiché pour une ligne conforme. Les droits réels (seul admin_ceo accorde) sont contrôlés par le serveur.
+// US4B-2 / US4B-3 / 6.6 : dérogation PAR LIGNE (prix sous le minimum, ou ligne offerte). Demandée par le commercial, accordée
+// par le CEO. Rien n'est affiché pour une ligne conforme. Les droits réels sont contrôlés par le serveur.
 export function PriceNotice({ line, role, readOnly, onChanged }: { line: QuoteLine; role: Role; readOnly: boolean; onChanged: () => void }) {
   const toast = useToast()
   const [open, setOpen] = useState(false)
@@ -14,9 +15,10 @@ export function PriceNotice({ line, role, readOnly, onChanged }: { line: QuoteLi
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const o = line.override
-
   if (line.priceStatus === 'ok') return null
 
+  const waived = line.priceStatus === 'waived' && o
+  const offered = isOffered(line)
   const run = async (action: () => Promise<void>, done: string) => {
     setBusy(true)
     try {
@@ -27,65 +29,36 @@ export function PriceNotice({ line, role, readOnly, onChanged }: { line: QuoteLi
       setError(null)
       onChanged()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'L’action a échoué. Réessayez.')
+      const m = e instanceof ApiError ? e.message : 'L’action a échoué. Réessayez.'
+      if (open) setError(m)
+      else toast.error(m)
     } finally {
       setBusy(false)
     }
   }
-  const grant = () => {
-    if (!reason.trim()) return setError('Indiquez le motif de la dérogation.')
-    void run(() => grantOverride(line.id, reason.trim()), 'La dérogation a été accordée.')
+  const decide = () => {
+    if (!reason.trim()) return setError('Indiquez le motif.')
+    void (waived ? run(() => revokeOverride(line.id, reason.trim()), 'La dérogation a été retirée.') : run(() => grantOverride(line.id, reason.trim()), 'La dérogation a été accordée.'))
   }
-
-  const canRequest = !readOnly && role === 'commercial' && line.priceStatus === 'below_min'
   const canGrant = !readOnly && role === 'admin_ceo'
-
-  if (line.priceStatus === 'waived' && o) {
-    const revoke = () => {
-      if (!reason.trim()) return setError('Indiquez le motif du retrait.')
-      void run(() => revokeOverride(line.id, reason.trim()), 'La dérogation a été retirée.')
-    }
-    return (
-      <div className="space-y-2 md:col-span-5">
-        <Badge tone="ok">{`Dérogation accordée par ${o.approvedBy ?? 'le CEO'}`}</Badge>
-        <p className="text-sm text-muted">
-          Prix accordé : {formatEuro(o.price)} (minimum à ce moment : {formatEuro(o.minPriceAtDecision)}){o.approvedAt ? ` · ${formatDateTime(o.approvedAt)}` : ''}. Motif : {o.reason}
-        </p>
-        {canGrant && !open && <Button onClick={() => setOpen(true)}>Retirer la dérogation</Button>}
-        {canGrant && open && (
-          <div className="max-w-xl space-y-3 rounded-ui border border-line p-4">
-            <Textarea label="Motif du retrait" required hint="Ce motif sera conservé dans l’historique avec votre nom." value={reason} onChange={(e) => setReason(e.target.value)} error={error ?? undefined} />
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button variant="danger" loading={busy} onClick={revoke}>Retirer la dérogation</Button>
-              <Button onClick={() => { setOpen(false); setError(null) }}>Annuler</Button>
-            </div>
-          </div>
-        )}
-      </div>
-    )
-  }
+  const title = waived
+    ? offered ? `Offert, avec l’accord de ${o.approvedBy ?? 'la direction'}` : `Dérogation accordée par ${o.approvedBy ?? 'le CEO'}`
+    : line.priceStatus === 'requested' ? (offered ? 'Ligne offerte : accord demandé au CEO' : 'Dérogation demandée')
+    : offered ? 'Ligne offerte : accord du CEO nécessaire' : `Prix inférieur au minimum de ${formatEuro(line.minPrice)}`
 
   return (
-    <div className="space-y-2 md:col-span-5">
-      <div className="flex flex-wrap items-center gap-3">
-        {line.priceStatus === 'requested' ? <Badge tone="warn">Dérogation demandée</Badge> : <Badge tone="danger">Sous le prix minimum</Badge>}
-        <span className="text-danger">Prix inférieur au minimum de {formatEuro(line.minPrice)}</span>
-      </div>
-      {line.priceStatus === 'requested' && o && (
-        <p className="text-sm text-muted">Demandée par {o.requestedBy ?? 'le commercial'}{o.requestedAt ? ` le ${formatDateTime(o.requestedAt)}` : ''}, en attente de la décision du CEO.</p>
-      )}
-      {canRequest && <Button loading={busy} onClick={() => run(() => requestOverride(line.id), 'La dérogation a été demandée au CEO.')}>Demander une dérogation</Button>}
-      {canGrant && !open && <Button onClick={() => setOpen(true)}>Accorder une dérogation</Button>}
-      {canGrant && open && (
-        <div className="max-w-xl space-y-3 rounded-ui border border-line p-4">
-          <Textarea label="Motif de la dérogation" required hint="Ce motif sera conservé dans l’historique avec votre nom." value={reason} onChange={(e) => setReason(e.target.value)} error={error ?? undefined} />
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Button loading={busy} onClick={grant}>Accorder la dérogation</Button>
-            <Button onClick={() => { setOpen(false); setError(null) }}>Annuler</Button>
-          </div>
+    <Alert tone={waived ? 'ok' : line.priceStatus === 'requested' ? 'warn' : 'danger'} title={title} className="mt-2">
+      {waived && <p className="text-sm">Motif : {o.reason}{o.approvedAt ? ` (${formatDateTime(o.approvedAt)})` : ''}</p>}
+      {line.priceStatus === 'requested' && o && <p className="text-sm">Par {o.requestedBy ?? 'le commercial'}{o.requestedAt ? `, le ${formatDateTime(o.requestedAt)}` : ''}. {!offered && `Minimum : ${formatEuro(line.minPrice)}.`}</p>}
+      {!readOnly && role === 'commercial' && line.priceStatus === 'below_min' && <Button className="mt-2" loading={busy} onClick={() => void run(() => requestOverride(line.id), 'La dérogation a été demandée au CEO.')}>Demander une dérogation</Button>}
+      {canGrant && <Button className="mt-2" onClick={() => setOpen(true)}>{waived ? 'Retirer la dérogation' : 'Accorder une dérogation'}</Button>}
+      <Modal open={open} title={waived ? 'Retirer la dérogation ?' : 'Accorder une dérogation ?'} onClose={() => { setOpen(false); setError(null) }}>
+        <div className="space-y-4">
+          <p>« {line.label} » à {offered ? '0 € (offert)' : formatEuro(line.unitPrice)}{!offered && ` au lieu d’un minimum de ${formatEuro(line.minPrice)}`}.</p>
+          <Textarea label={waived ? 'Motif du retrait' : 'Motif de la dérogation'} required hint="Gardé dans l’historique avec votre nom." value={reason} onChange={(e) => setReason(e.target.value)} error={error ?? undefined} />
+          <Button variant={waived ? 'danger' : 'primary'} className="w-full" loading={busy} onClick={decide}>{waived ? 'Retirer la dérogation' : 'Accorder la dérogation'}</Button>
         </div>
-      )}
-      {!open && error && <p role="alert" className="text-danger">{error}</p>}
-    </div>
+      </Modal>
+    </Alert>
   )
 }

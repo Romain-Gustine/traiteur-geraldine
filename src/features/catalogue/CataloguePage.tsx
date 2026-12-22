@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Save } from 'lucide-react'
 import { ApiError } from '../../data/http'
 import { listPriceHistory, listPricing, updatePricing, type PriceHistoryEntry, type PricedProduct } from '../../data/pricing'
 import { formatDateTime, formatEuro, parseDecimal } from '../../domain/format'
 import { checkPriceRange } from '../../domain/pricing'
-import { Button, Card, Input, useToast } from '../../ui'
+import { Button, EmptyState, PageHeader, Search, Table, Tabs, matches, usePaged, useToast } from '../../ui'
 
-const comma = (n: number) => String(n).replace('.', ',')
+const comma = (n: number) => n.toFixed(2).replace('.', ',')
 const FIELD_LABELS: Record<string, string> = { sale_price: 'Prix de vente', min_price: 'Prix minimum' }
 
-// US4B-1 : « Catalogue et prix » (admin_ceo et responsable_cuisine). Prix de vente et prix minimum par produit, avec historique.
+// US4B-1 : « Catalogue et prix » (CEO et responsable cuisine). Une catégorie à la fois ; l'historique des prix a son onglet.
 export function CataloguePage() {
   const toast = useToast()
   const [products, setProducts] = useState<PricedProduct[] | null>(null)
@@ -17,6 +16,9 @@ export function CataloguePage() {
   const [drafts, setDrafts] = useState<Record<string, { sale: string; min: string }>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [savingId, setSavingId] = useState<string | null>(null)
+  const [tab, setTab] = useState<'prix' | 'historique'>('prix')
+  const [category, setCategory] = useState('toutes')
+  const [query, setQuery] = useState('')
 
   const reload = useCallback(async () => {
     try {
@@ -24,6 +26,7 @@ export function CataloguePage() {
       setProducts(p)
       setHistory(h)
     } catch {
+      setProducts((p) => p ?? [])
       toast.error('Impossible de charger le catalogue. Réessayez.')
     }
   }, [toast])
@@ -51,48 +54,50 @@ export function CataloguePage() {
       setSavingId(null)
     }
   }
+  const list = (products ?? []).filter((p) => (category === 'toutes' || p.category === category) && matches(query, p.name, p.category))
+  const a = usePaged(list, 10, `${category}${query}`)
+  const b = usePaged(history, 15)
+  const input = (p: PricedProduct, key: 'sale' | 'min', label: string) => (
+    <input aria-label={`${label} de ${p.name} (€)`} inputMode="decimal" aria-invalid={Boolean(errors[p.id])} className={`min-h-11 w-24 rounded-ui border-2 bg-surface px-3 text-right font-semibold tabular-nums ${errors[p.id] ? 'border-danger-line' : 'border-control'}`} value={field(p)[key]} onChange={(e) => edit(p, key, e.target.value)} />
+  )
 
-  if (!products) return <p className="text-muted">Chargement…</p>
-  const categories = [...new Set(products.map((p) => p.category))]
-
+  if (!products) return <p>Chargement…</p>
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-4xl">Catalogue et prix</h1>
-        <p className="mt-2 text-muted">Prix de vente proposé et prix minimum par produit. Une ligne de devis sous le prix minimum bloque la validation de la commande, sauf dérogation du CEO.</p>
-      </div>
-
-      {categories.map((cat) => (
-        <Card key={cat} title={cat}>
-          <ul className="divide-y divide-line">
-            {products.filter((p) => p.category === cat).map((p) => (
-              <li key={p.id} className="grid gap-3 py-4 md:grid-cols-[1fr_9rem_9rem_auto] md:items-end">
-                <p className="font-medium">{p.name} <span className="font-normal text-muted">(par {p.unit})</span></p>
-                <Input label="Prix de vente (€)" inputMode="decimal" value={field(p).sale} onChange={(e) => edit(p, 'sale', e.target.value)} />
-                <Input label="Prix minimum (€)" inputMode="decimal" value={field(p).min} onChange={(e) => edit(p, 'min', e.target.value)} />
-                <Button icon={<Save className="h-5 w-5" aria-hidden />} loading={savingId === p.id} disabled={!dirty(p)} onClick={() => save(p)} aria-label={`Enregistrer les prix de ${p.name}`}>
-                  Enregistrer
-                </Button>
-                {errors[p.id] && <p role="alert" className="text-danger md:col-span-4">{errors[p.id]}</p>}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ))}
-
-      <Card title="Historique des prix">
-        {history.length === 0 ? (
-          <p className="text-muted">Aucun changement de prix enregistré pour l’instant.</p>
-        ) : (
-          <ul className="divide-y divide-line text-sm">
-            {history.map((h) => (
-              <li key={h.id} className="py-2">
-                <span className="text-muted">{formatDateTime(h.changedAt)}{h.changedBy ? ` · ${h.changedBy}` : ''}</span> — <span className="font-medium">{h.product}</span> · {FIELD_LABELS[h.field] ?? h.field} : {h.oldValue !== null ? formatEuro(Number(h.oldValue)) : '(vide)'} → {h.newValue !== null ? formatEuro(Number(h.newValue)) : '(vide)'}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+    <div className="space-y-5">
+      <PageHeader title="Catalogue et prix" text="Sous le prix minimum, une ligne de devis demande l’accord du CEO." />
+      <Tabs label="Catalogue" value={tab} onChange={setTab} tabs={[{ id: 'prix', label: 'Prix', count: products.length }, { id: 'historique', label: 'Historique des prix' }]} />
+      {tab === 'prix' ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+            <Search label="Chercher un produit" value={query} onChange={setQuery} />
+            <select aria-label="Catégorie" className="min-h-12 rounded-ui border-2 border-control bg-surface px-3 md:min-h-11" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="toutes">Toutes les catégories</option>
+              {[...new Set(products.map((p) => p.category))].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          {list.length === 0 ? <EmptyState title="Aucun produit trouvé" /> : (
+            <Table caption="Prix des produits" rows={a.shown} rowKey={(p) => p.id} columns={[
+              { header: 'Produit', cell: (p) => <span><span className="font-semibold">{p.name}</span> <span className="text-sm">par {p.unit}</span>{errors[p.id] && <span role="alert" className="block font-semibold text-danger">{errors[p.id]}</span>}</span> },
+              { header: 'Catégorie', cell: (p) => p.category, secondary: true },
+              { header: 'Vente (€)', cell: (p) => input(p, 'sale', 'Prix de vente'), numeric: true },
+              { header: 'Minimum (€)', cell: (p) => input(p, 'min', 'Prix minimum'), numeric: true },
+              { header: 'Action', className: 'md:w-40', cell: (p) => dirty(p) && <Button loading={savingId === p.id} onClick={() => void save(p)} aria-label={`Enregistrer les prix de ${p.name}`}>Enregistrer</Button> },
+            ]} />
+          )}
+          {a.more}
+        </>
+      ) : history.length === 0 ? <EmptyState title="Aucun changement de prix" text="Chaque changement est gardé ici, avec sa date et son auteur." /> : (
+        <>
+          <Table caption="Historique des prix" rows={b.shown} rowKey={(h) => String(h.id)} columns={[
+            { header: 'Produit', cell: (h) => <span className="font-semibold">{h.product}</span> },
+            { header: 'Prix', cell: (h) => FIELD_LABELS[h.field] ?? h.field },
+            { header: 'Avant', cell: (h) => (h.oldValue !== null ? formatEuro(Number(h.oldValue)) : '—'), numeric: true },
+            { header: 'Après', cell: (h) => <strong>{h.newValue !== null ? formatEuro(Number(h.newValue)) : '—'}</strong>, numeric: true },
+            { header: 'Quand', cell: (h) => `${formatDateTime(h.changedAt)}${h.changedBy ? `, ${h.changedBy}` : ''}`, secondary: true },
+          ]} />
+          {b.more}
+        </>
+      )}
     </div>
   )
 }

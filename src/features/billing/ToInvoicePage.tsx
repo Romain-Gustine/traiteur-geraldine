@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileText } from 'lucide-react'
+import { ChevronRight, Download } from 'lucide-react'
 import { ApiError } from '../../data/http'
 import { exportAllUrl, exportOneUrl, listIssued, listToInvoice, listVat, saveVat, type IssuedInvoice, type ToInvoiceItem, type VatRate } from '../../data/invoices'
 import { formatDate, formatEuro, parseDecimal } from '../../domain/format'
 import { isValidVatRate } from '../../domain/invoice'
-import { Badge, Button, Card, EmptyState, Input, useToast } from '../../ui'
+import { Badge, Button, Card, EmptyState, Input, PageHeader, Search, Table, Tabs, buttonClass, matches, usePaged, useToast } from '../../ui'
 
-// US8 : « À facturer » = tous les dossiers Clôturé non facturés, du plus ancien au plus récent ; factures émises ; TVA par catégorie.
+// US8 : facturation. « À facturer » (du plus ancien au plus récent), factures émises, et taux de TVA dans leur propre onglet.
 export function ToInvoicePage() {
   const toast = useToast()
-  const [tab, setTab] = useState<'a_facturer' | 'emises'>('a_facturer')
+  const [tab, setTab] = useState<'a_facturer' | 'emises' | 'tva'>('a_facturer')
   const [todo, setTodo] = useState<ToInvoiceItem[] | null>(null)
   const [issued, setIssued] = useState<IssuedInvoice[] | null>(null)
   const [vat, setVat] = useState<VatRate[]>([])
   const [rates, setRates] = useState<Record<string, string>>({})
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     listToInvoice().then(setTodo).catch(() => setTodo([]))
@@ -31,91 +32,79 @@ export function ToInvoicePage() {
     try {
       await saveVat(category, n)
       toast.success(`Le taux de TVA « ${category} » est enregistré (${String(n).replace('.', ',')} %).`)
+      setVat((l) => l.map((v) => (v.category === category ? { ...v, rate: n } : v)))
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Le taux n’a pas pu être enregistré.')
     }
   }
+  const todoList = (todo ?? []).filter((e) => matches(query, e.customer, e.reference, e.title))
+  const issuedList = (issued ?? []).filter((i) => matches(query, i.customer, i.reference, i.number))
+  const a = usePaged(todoList, 8, query)
+  const b = usePaged(issuedList, 15, query)
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-4xl">À facturer</h1>
-        <a href={exportAllUrl} download className="inline-flex min-h-11 items-center gap-2 rounded-ui border border-line bg-surface px-5 font-medium hover:bg-accent-soft">
-          <Download className="h-5 w-5" aria-hidden /> Exporter les nouvelles factures (CSV)
-        </a>
+    <div className="space-y-5">
+      <PageHeader title="Facturation">
+        {tab === 'emises' && <a href={exportAllUrl} download className={buttonClass('secondary')}><Download className="h-5 w-5" aria-hidden /> Exporter les nouvelles factures (CSV)</a>}
+      </PageHeader>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <Tabs label="Facturation" value={tab} onChange={(t) => { setTab(t); setQuery('') }} tabs={[{ id: 'a_facturer', label: 'À facturer', count: todo?.length ?? 0 }, { id: 'emises', label: 'Factures émises', count: issued?.length ?? 0 }, { id: 'tva', label: 'Taux de TVA' }]} />
+        {tab !== 'tva' && <Search className="lg:ml-auto lg:w-80" label="Client ou référence" value={query} onChange={setQuery} />}
       </div>
 
-      <div role="tablist" aria-label="Factures" className="flex gap-2">
-        {([['a_facturer', `À facturer${todo ? ` (${todo.length})` : ''}`], ['emises', 'Factures émises']] as const).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`min-h-12 flex-1 rounded-ui border px-4 text-lg font-medium sm:flex-none ${tab === id ? 'border-accent bg-accent text-accent-contrast' : 'border-line bg-surface hover:bg-accent-soft'}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'a_facturer' &&
-        (todo === null ? (
-          <p className="text-muted">Chargement…</p>
-        ) : todo.length === 0 ? (
-          <EmptyState title="Rien à facturer" text="Les événements clôturés apparaissent ici, du plus ancien au plus récent." />
-        ) : (
-          <ul className="space-y-3">
-            {todo.map((e) => (
-              <li key={e.eventId}>
-                <Link to={`/factures/${e.eventId}`} className="block rounded-ui focus-visible:outline-accent">
-                  <Card className="hover:bg-accent-soft">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm text-muted">{formatDate(e.eventDate)} · {e.reference} · {e.guestCount} personnes</p>
-                        <h2 className="text-2xl">{e.customer}</h2>
-                        <p className="text-muted">{e.title}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-2xl font-medium">{formatEuro(e.totalIncl)}</p>
-                        <p className="text-sm text-muted">TVA comprise</p>
-                        <div className="mt-1">{e.reportSent ? <Badge tone="ok">Rapport reçu</Badge> : <Badge tone="warn">Pas de rapport</Badge>}</div>
-                      </div>
+      {tab === 'a_facturer' && (todo === null ? <p>Chargement…</p> : todoList.length === 0 ? (
+        <EmptyState title="Rien à facturer" text="Les événements clôturés apparaissent ici, du plus ancien au plus récent." />
+      ) : (
+        <ul className="space-y-3">
+          {a.shown.map((e) => (
+            <li key={e.eventId}>
+              <Link to={`/factures/${e.eventId}`} className="block rounded-ui">
+                <Card className="flex items-center gap-4 hover:bg-accent-soft">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                    <div>
+                      <h2>{e.customer}</h2>
+                      <p>{formatDate(e.eventDate)} · {e.reference}</p>
                     </div>
-                  </Card>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ))}
-
-      {tab === 'emises' &&
-        (issued === null ? (
-          <p className="text-muted">Chargement…</p>
-        ) : issued.length === 0 ? (
-          <EmptyState title="Aucune facture émise" />
-        ) : (
-          <ul className="space-y-3">
-            {issued.map((i) => (
-              <li key={i.id}>
-                <Card className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-medium"><Link className="text-accent underline" to={`/factures/${i.eventId}`}>{i.number}</Link> · {i.customer}</p>
-                    <p className="text-sm text-muted">{i.reference} · émise le {formatDate(i.issuedOn)} · {formatEuro(i.totalIncl)} {i.exported ? '· exportée' : '· pas encore exportée'}</p>
+                    <div className="flex flex-wrap items-center gap-4">
+                      {!e.reportSent && <Badge tone="warn">Pas de rapport</Badge>}
+                      <p className="text-2xl font-semibold tabular-nums">{formatEuro(e.totalIncl)} <span className="text-sm font-normal">TVAC</span></p>
+                    </div>
                   </div>
-                  <a href={exportOneUrl(i.id)} download className="inline-flex min-h-11 items-center gap-2 rounded-ui border border-line px-4 font-medium text-accent hover:bg-accent-soft"><FileText className="h-5 w-5" aria-hidden /> Exporter en CSV</a>
+                  <ChevronRight className="h-6 w-6 shrink-0" aria-hidden />
                 </Card>
-              </li>
-            ))}
-          </ul>
-        ))}
-
-      <Card title="TVA par catégorie de produit">
-        <p className="mb-4 text-sm text-muted">Valeurs par défaut à confirmer avec votre comptable. Un changement s’applique aux prochaines factures émises.</p>
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {vat.map((v) => (
-            <li key={v.category} className="grid grid-cols-[1fr_auto] items-end gap-2">
-              <Input label={`${v.category} (%)`} inputMode="decimal" value={rates[v.category] ?? ''} onChange={(e) => setRates((r) => ({ ...r, [v.category]: e.target.value }))} />
-              <Button onClick={() => saveRate(v.category)}>Enregistrer</Button>
+              </Link>
             </li>
           ))}
+          {a.more}
         </ul>
-      </Card>
+      ))}
+
+      {tab === 'emises' && (issued === null ? <p>Chargement…</p> : issuedList.length === 0 ? <EmptyState title="Aucune facture émise" /> : (
+        <>
+          <Table caption="Factures émises" rows={b.shown} rowKey={(i) => i.id} columns={[
+            { header: 'Facture', cell: (i) => <Link className="inline-flex min-h-11 items-center font-semibold text-accent-ink underline underline-offset-4" to={`/factures/${i.eventId}`}>{i.number}</Link> },
+            { header: 'Client', cell: (i) => i.customer },
+            { header: 'Émise le', cell: (i) => formatDate(i.issuedOn), secondary: true },
+            { header: 'Total TVAC', cell: (i) => <strong>{formatEuro(i.totalIncl)}</strong>, numeric: true },
+            { header: 'Export', cell: (i) => <a href={exportOneUrl(i.id)} download aria-label={`Exporter ${i.number} en CSV`} className="inline-flex min-h-11 items-center gap-2 font-semibold text-accent-ink underline underline-offset-4"><Download className="h-5 w-5" aria-hidden /> {i.exported ? 'Exporter à nouveau' : 'Exporter en CSV'}</a> },
+          ]} />
+          {b.more}
+        </>
+      ))}
+
+      {tab === 'tva' && (
+        <Card title="TVA par catégorie de produit">
+          <p className="mb-4">Valeurs à confirmer avec votre comptable. Un changement s’applique aux prochaines factures.</p>
+          <ul className="grid gap-4 md:grid-cols-2">
+            {vat.map((v) => (
+              <li key={v.category} className="grid grid-cols-[1fr_auto] items-end gap-3">
+                <Input label={`${v.category} (%)`} inputMode="decimal" value={rates[v.category] ?? ''} onChange={(e) => setRates((r) => ({ ...r, [v.category]: e.target.value }))} />
+                <Button aria-label={`Enregistrer la TVA ${v.category}`} disabled={parseDecimal(rates[v.category] ?? '') === v.rate} onClick={() => void saveRate(v.category)}>Enregistrer</Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   )
 }
