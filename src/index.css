@@ -5,53 +5,73 @@
    Contrastes vérifiés par server/contrast.test.ts (WCAG AA, deux modes de couleur).
    ------------------------------------------------------------------ */
 :root {
-  /* Surfaces et texte */
-  --c-page: #f1ece4; /* ivoire soutenu : les cartes blanches se détachent */
+  /* Charte Traiteur Géraldine. Fond crème, cartes blanches : jamais de blanc sur blanc. */
+  --c-page: #faf8f4; /* crème */
   --c-surface: #ffffff;
-  --c-tint: #e6dccf; /* en-têtes de tableau, bandeaux */
-  --c-stripe: #f8f5f0; /* une ligne sur deux */
-  --c-ink: #2b211b;
-  --c-muted: #4a413a; /* texte secondaire : jamais pour une information utile à la décision */
-  --c-line: #bfae9d; /* contour des cartes et des tableaux */
+  --c-tint: #efe8e0; /* en-têtes de tableau, bandeaux, onglets */
+  --c-stripe: #f6f3ef; /* une ligne sur deux */
+  --c-ink: #332821; /* brun foncé : texte et titres */
+  --c-muted: #4a413a; /* texte d'accompagnement */
+  --c-mention: #6e6e6e; /* gris de la charte : mentions secondaires seulement */
+  --c-line: #b5a595; /* contour des cartes et des tableaux */
   --c-control: #857161; /* contour des champs et des boutons (plus de 3:1) */
+  --c-button: #fafafa; /* fond des boutons secondaires */
+  --c-button-ink: #000000;
 
-  /* Accent unique : taupe du logo */
+  /* Brun de la marque : bouton principal, liens, élément actif */
   --c-accent: #7f6351;
-  --c-accent-hover: #5f493b;
-  --c-accent-ink: #5c4535; /* accent pour du texte (liens, entrée active) */
+  --c-accent-hover: #664f41;
+  --c-accent-ink: #664f41; /* brun pour du texte (liens) */
   --c-accent-contrast: #ffffff;
-  --c-accent-soft: #eee5db; /* survols et fonds actifs */
+  --c-accent-soft: #f3ece4; /* survols et fonds actifs */
 
-  /* Statuts : fond, texte sur ce fond (-on), texte sur blanc (nom seul), liseré (-line) */
-  --c-ok: #1f5a30;
-  --c-ok-bg: #d9ebd7;
-  --c-ok-on: #174724;
-  --c-ok-line: #2f7a43;
-  --c-warn: #7a4700;
-  --c-warn-bg: #fce2ae;
-  --c-warn-on: #5a3400;
-  --c-warn-line: #b86e00;
-  --c-danger: #a1201a;
-  --c-danger-bg: #f9d6d2;
-  --c-danger-on: #7d140f;
-  --c-danger-line: #b3261e;
-  --c-info: #3d3731;
-  --c-info-bg: #e4dcd1;
-  --c-info-on: #3d3731;
-  --c-info-line: #857161;
+  /* Orange et vert de la marque : DÉCOR uniquement, jamais du texte ni un statut */
+  --c-brand-orange: #f9b000;
+  --c-brand-green: #baba0f;
+
+  /* Menu latéral : noir chaud, texte clair */
+  --c-nav: #262321;
+  --c-nav-ink: #f7f3ee;
+  --c-nav-muted: #cdc2b8;
+  --c-nav-hover: #413a35;
+  --c-nav-line: #6b6059;
+
+  /* Statuts : fond, texte sur ce fond (-on), texte sur blanc (nom seul), liseré (-line). Distincts des couleurs de la marque. */
+  --c-ok: #1f5a3c;
+  --c-ok-bg: #d8eadf;
+  --c-ok-on: #164630;
+  --c-ok-line: #2a7a53;
+  --c-warn: #8a3f00;
+  --c-warn-bg: #fbdcbf;
+  --c-warn-on: #622c00;
+  --c-warn-line: #c65a00;
+  --c-danger: #a01722;
+  --c-danger-bg: #f8d3d6;
+  --c-danger-on: #7a0f19;
+  --c-danger-line: #b3202c;
+  --c-info: #3f3a36;
+  --c-info-bg: #e6e3df;
+  --c-info-on: #3f3a36;
+  --c-info-line: #7d756e;
 
   /* Graphiques */
   --c-chart: #7f6351;
-  --c-chart-now: #b86e00;
+  --c-chart-now: #262321;
 
-  /* Polices */
+  /* Titres : UNE SEULE variable à changer si un kit Adobe Fonts fournit Corsario ('corsario', …) */
   --f-display: 'Cormorant Garamond', Georgia, serif;
-  --f-body: 'Jost', system-ui, sans-serif;
+  /* Tout le reste */
+  --f-body: 'DM Sans Variable', 'DM Sans', system-ui, sans-serif;
 
-  /* Rayons, ombres, espacements */
-  --r-ui: 8px;
-  --shadow-soft: 0 1px 2px rgb(43 33 27 / 0.1), 0 2px 6px rgb(43 33 27 / 0.08);
-  --sidebar-w: 16.5rem;
+  /* Formes */
+  --r-pill: 90px; /* boutons et onglets */
+  --r-card: 24px; /* cartes principales */
+  --r-image: 32px; /* grandes images */
+  --r-ui: 16px; /* listes, tableaux, encarts */
+  --r-field: 12px; /* champs */
+  --shadow-card: 0 20px 50px rgb(0 0 0 / 0.1);
+  --shadow-soft: 0 1px 3px rgb(51 40 33 / 0.12);
+  --sidebar-w: 17rem;
   --nav-h: 2.75rem; /* hauteur d'une entrée de menu */
   --nav-gap: 0.75rem;
   --nav-label: 1.5rem;
@@ -73,7 +93,7 @@
   --c-danger-on: #ffffff;
   --c-danger-line: #a33d00;
   --c-chart: #0072b2;
-  --c-chart-now: #a33d00;
+  --c-chart-now: #262321;
 }
 
 /* L'écran d'un portable ou d'un projecteur est peu haut : le menu se resserre pour rester entièrement visible. */
@@ -85,8 +105,9 @@
 }
 @media (max-height: 780px) {
   :root {
-    --nav-h: 2rem;
+    --nav-h: 1.9rem;
     --nav-gap: 0.125rem;
+    --nav-label: 1.3rem;
   }
 }
 @media (max-height: 740px) {
@@ -105,6 +126,16 @@
   --color-muted: var(--c-muted);
   --color-line: var(--c-line);
   --color-control: var(--c-control);
+  --color-mention: var(--c-mention);
+  --color-button: var(--c-button);
+  --color-button-ink: var(--c-button-ink);
+  --color-brand-orange: var(--c-brand-orange);
+  --color-brand-green: var(--c-brand-green);
+  --color-nav: var(--c-nav);
+  --color-nav-ink: var(--c-nav-ink);
+  --color-nav-muted: var(--c-nav-muted);
+  --color-nav-hover: var(--c-nav-hover);
+  --color-nav-line: var(--c-nav-line);
   --color-accent: var(--c-accent);
   --color-accent-hover: var(--c-accent-hover);
   --color-accent-ink: var(--c-accent-ink);
@@ -129,7 +160,12 @@
   --font-display: var(--f-display);
   --font-sans: var(--f-body);
   --radius-ui: var(--r-ui);
+  --radius-card: var(--r-card);
+  --radius-field: var(--r-field);
+  --radius-pill: var(--r-pill);
+  --radius-image: var(--r-image);
   --shadow-soft: var(--shadow-soft);
+  --shadow-card: var(--shadow-card);
   /* Échelle de texte : rien sous 15 px */
   --text-xs: 0.9375rem;
   --text-sm: 0.9375rem;
@@ -152,7 +188,7 @@ html[data-text='grande'] {
 /* Corps de texte : 18 px sur mobile, 17 px sur ordinateur */
 body {
   font-size: 1.125rem;
-  line-height: 1.5;
+  line-height: 1.6;
   font-weight: 400;
 }
 @media (min-width: 768px) {
@@ -161,27 +197,26 @@ body {
   }
 }
 
-/* Cormorant Garamond : titres de page uniquement (32 px et plus). Sections et cartes : Jost 600, 20 px. */
-h1 {
+/* Titres : 32 px (interligne 1,4) pour les pages, puis les titres de cartes. Cormorant paraît plus petite que Corsario à taille égale :
+   les titres de cartes sont à 24 px au lieu de 18 pour rester lisibles. */
+h1,
+h2 {
   font-family: var(--f-display);
   font-weight: 700;
-  font-size: 2.125rem;
-  line-height: 1.1;
+  font-variant-numeric: lining-nums;
 }
-@media (min-width: 768px) {
-  h1 {
-    font-size: 2.5rem;
-  }
+h1 {
+  font-size: 2rem;
+  line-height: 1.4;
 }
-h2,
-h3 {
-  font-family: var(--f-body);
-  font-weight: 600;
-  font-size: 1.25rem;
+h2 {
+  font-size: 1.5rem;
   line-height: 1.25;
 }
 h3 {
+  font-weight: 600;
   font-size: 1.125rem;
+  line-height: 1.4;
 }
 
 /* Focus clavier toujours visible */
@@ -189,9 +224,12 @@ h3 {
   outline: 3px solid var(--c-accent-ink);
   outline-offset: 2px;
 }
+.nav-dark :focus-visible {
+  outline-color: #ffffff;
+}
 
 dialog::backdrop {
-  background: rgb(43 33 27 / 0.55);
+  background: rgb(38 35 33 / 0.6);
 }
 
 /* Tableaux : sur téléphone, chaque ligne devient une petite fiche (libellé à gauche, valeur à droite). */

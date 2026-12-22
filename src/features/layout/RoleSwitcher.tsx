@@ -64,7 +64,7 @@ export function RoleSwitcher({ onSwitched }: { onSwitched?: () => void }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-3 rounded-ui border-2 border-control px-3 font-semibold hover:bg-accent-soft max-md:min-h-12 md:min-h-10"
+        className="flex w-full items-center gap-3 rounded-pill border-2 border-nav-muted px-3.5 text-sm font-semibold hover:bg-nav-hover max-md:min-h-12 md:min-h-10"
       >
         <Users className="h-5 w-5" aria-hidden /> Changer de rôle
         <ChevronUp className={`ml-auto h-5 w-5 transition-transform ${open ? '' : 'rotate-180'}`} aria-hidden />
@@ -73,7 +73,7 @@ export function RoleSwitcher({ onSwitched }: { onSwitched?: () => void }) {
         <ul
           role="menu"
           aria-label="Changer de rôle"
-          className="mt-1 max-h-[45vh] overflow-y-auto rounded-ui border-2 border-control bg-surface p-1 shadow-lg md:max-h-[70vh] md:absolute md:inset-x-0 md:bottom-full md:z-40 md:mb-1 md:mt-0"
+          className="mt-1 max-h-[45vh] overflow-y-auto rounded-ui border-2 border-control bg-surface p-1 text-ink shadow-lg md:max-h-[70vh] md:absolute md:inset-x-0 md:bottom-full md:z-40 md:mb-1 md:mt-0"
         >
           {accounts.map((a) => {
             const current = a.id === profile.id

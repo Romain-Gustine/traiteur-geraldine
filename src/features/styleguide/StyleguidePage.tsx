@@ -57,10 +57,10 @@ export function StyleguidePage() {
       </Card>
 
       <Card title="Typographies">
-        <p className="font-display text-5xl font-bold">Cormorant Garamond : titres de page</p>
-        <h2 className="mt-3">Jost 600, 20 px : titres de cartes et de sections</h2>
-        <p className="mt-3">Jost 400, 17 px sur ordinateur et 18 px sur mobile : texte courant.</p>
-        <p className="mt-3 text-sm text-muted">Jost 400, 15 px : texte secondaire, la plus petite taille autorisée.</p>
+        <p className="font-display text-5xl font-bold">Cormorant Garamond 700 : titres</p>
+        <h2 className="mt-3">Titres de cartes et de sections, 24 px</h2>
+        <p className="mt-3">DM Sans 400, 17 px sur ordinateur et 18 px sur mobile : texte courant.</p>
+        <p className="mt-3 text-sm text-muted">DM Sans 400, 15 px : texte secondaire, la plus petite taille autorisée.</p>
       </Card>
 
       <Card title="Boutons">

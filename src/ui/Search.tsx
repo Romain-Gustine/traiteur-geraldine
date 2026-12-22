@@ -11,7 +11,7 @@ export function Search({ label, value, onChange, className = '' }: { label: stri
         placeholder={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-12 w-full rounded-ui border-2 border-control bg-surface py-2 pl-11 pr-3 placeholder:text-muted md:min-h-11"
+        className="min-h-12 w-full rounded-field border-2 border-control bg-surface py-2 pl-11 pr-3 placeholder:text-muted"
       />
     </div>
   )

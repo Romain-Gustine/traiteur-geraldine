@@ -1,7 +1,7 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 
 const control =
-  'w-full min-h-12 md:min-h-11 rounded-ui border-2 bg-surface px-3 py-2 text-ink placeholder:text-muted disabled:border-line disabled:bg-stripe disabled:opacity-100'
+  'w-full min-h-12 rounded-field border-2 bg-surface px-3 py-2 text-ink placeholder:text-muted disabled:border-line disabled:bg-stripe disabled:opacity-100'
 
 type FieldShellProps = {
   label: string

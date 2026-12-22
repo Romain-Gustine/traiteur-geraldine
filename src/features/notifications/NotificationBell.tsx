@@ -23,7 +23,7 @@ export function NotificationBell() {
     <Link
       to="/notifications"
       aria-label={unread > 0 ? `Notifications : ${unread} non lue${unread > 1 ? 's' : ''}` : 'Notifications : aucune non lue'}
-      className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-ui hover:bg-accent-soft"
+      className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-nav-hover"
     >
       <Bell className="h-6 w-6" aria-hidden />
       {unread > 0 && (

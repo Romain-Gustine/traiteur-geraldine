@@ -21,7 +21,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, className
     box.current?.querySelector<HTMLButtonElement>(`[data-tab="${next.id}"]`)?.focus()
   }
   return (
-    <div ref={box} role="tablist" aria-label={label} onKeyDown={onKey} className={`flex gap-1 overflow-x-auto rounded-ui border border-line bg-tint p-1 print:hidden ${className}`}>
+    <div ref={box} role="tablist" aria-label={label} onKeyDown={onKey} className={`flex gap-1 overflow-x-auto rounded-pill border border-line bg-tint p-1 print:hidden ${className}`}>
       {tabs.map((t) => {
         const on = t.id === value
         const Icon = t.tone ? TONES[t.tone].Icon : null
@@ -34,7 +34,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, className
             aria-selected={on}
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(t.id)}
-            className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-[6px] px-4 font-semibold md:min-h-11 md:px-3.5 ${on ? 'bg-accent text-accent-contrast' : 'text-ink hover:bg-surface'}`}
+            className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-pill px-5 font-semibold md:min-h-11 md:px-4 ${on ? 'bg-accent text-accent-contrast' : 'text-ink hover:bg-surface'}`}
           >
             {Icon && <Icon className="h-5 w-5" aria-hidden />}
             {t.label}
