@@ -188,7 +188,7 @@ function Dossier({ id }: { id: string }) {
               {event.eventDate && <span>{event.eventDate === today ? 'Aujourd’hui' : `${formatWeekdayShort(event.eventDate)}/${event.eventDate.slice(0, 4)}`}{event.startTime ? ` à ${formatTime(event.startTime)}` : ''}</span>}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <h1 className="text-[2rem]">{clientName(event) || 'Client à choisir'}</h1>
+              <h1 className="leading-tight">{clientName(event) || 'Client à choisir'}</h1>
               <DossierStatus e={event} />
             </div>
             <p className="mt-1 font-semibold"><span className="sr-only">Prochaine action : </span>{nextStep(event, missing, today)}</p>
@@ -198,7 +198,7 @@ function Dossier({ id }: { id: string }) {
             <div className="max-md:flex-1 max-md:[&>*]:w-full">{primary}</div>
           </div>
         </div>
-        <Tabs className="max-md:sticky max-md:top-[3.85rem] max-md:z-20" label="Sections du dossier" value={section} onChange={go} tabs={visible.map((s) => ({ id: s, label: LABELS[s] }))} />
+        <Tabs className="max-md:sticky max-md:top-[3.85rem] max-md:z-20 max-md:mb-4" label="Sections du dossier" value={section} onChange={go} tabs={visible.map((s) => ({ id: s, label: LABELS[s] }))} />
       </div>
 
       {/* Alertes du dossier : seulement ce qui demande une action. */}

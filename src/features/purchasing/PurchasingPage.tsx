@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, FileText, RefreshCw } from 'lucide-react'
+import { FileText, RefreshCw } from 'lucide-react'
 import { ApiError } from '../../data/http'
 import { generateOrders, getPlan, listOrders, type OrderSummary, type Plan } from '../../data/purchasing'
 import { addDays } from '../../domain/dates'
 import { formatDate, formatDateTime, formatQuantity, formatWeekdayShort, todayIso } from '../../domain/format'
 import { PO_STATUS_LABELS } from '../../domain/purchasing'
-import { Alert, Badge, Button, Card, ConfirmModal, Disclosure, EmptyState, Input, PageHeader, Search, Switch, Table, Tabs, matches, usePaged, useToast } from '../../ui'
+import { Alert, Badge, Button, Card, ConfirmModal, Disclosure, EmptyState, Input, PageHeader, Search, Switch, Table, Tabs, matches, usePaged, useToast, GoChip } from '../../ui'
 import { RecipesTab } from './RecipesTab'
 import { StockTab } from './StockTab'
 
@@ -159,7 +159,7 @@ export function PurchasingPage() {
                       <div><h2>{o.supplier}</h2><p>{o.number} · {o.lines} article{o.lines > 1 ? 's' : ''}</p></div>
                       <Badge tone={o.status === 'envoye' ? 'ok' : 'warn'}>{PO_STATUS_LABELS[o.status]}</Badge>
                     </div>
-                    <ChevronRight className="h-6 w-6 shrink-0" aria-hidden />
+                    <GoChip />
                   </Card>
                 </Link>
               </li>

@@ -7,7 +7,7 @@ import { ASSIGN_ROLE_LABELS } from '../../domain/assignments'
 import { routeUrl } from '../../domain/eventTitle'
 import { formatClock, formatQuantity, formatTime, formatWeekdayShort } from '../../domain/format'
 import { REPORT_READERS } from '../../domain/reports'
-import { Alert, Button, Card, ConfirmModal, Disclosure, StatusBadge, Tabs, buttonClass, useToast, type Tab } from '../../ui'
+import { Alert, Button, Card, ConfirmModal, Disclosure, StatusBadge, Tabs, buttonClass, useToast, type Tab, GoLink } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { contactText, phoneOf } from '../planning/TourList'
 import { ReportSection } from '../reports/ReportSection'
@@ -84,7 +84,7 @@ export function SheetPage() {
   ]
   const active = tabs.find((t) => t.id === section)?.id ?? tabs[0].id
   const primaryAction = sheet.actions.canStart ? <Button variant="primary" className="max-md:w-full" icon={<Play className="h-5 w-5" aria-hidden />} loading={busy} onClick={() => setConfirm('start')}>Démarrer l’événement</Button>
-    : sheet.actions.canClose ? <Button variant="primary" className="max-md:w-full" icon={<Square className="h-5 w-5" aria-hidden />} loading={busy} onClick={() => setConfirm('close')}>Clôturer l’événement</Button> : null
+    : sheet.actions.canClose ? <Button variant={active === 'rapport' ? 'secondary' : 'primary'} className="max-md:w-full" icon={<Square className="h-5 w-5" aria-hidden />} loading={busy} onClick={() => setConfirm('close')}>Clôturer l’événement</Button> : null
 
   return (
     <div className="space-y-5">
@@ -95,7 +95,7 @@ export function SheetPage() {
           {!isField && <div className="mt-2 flex flex-wrap items-center gap-3"><StatusBadge status={sheet.status} /><span>{sheet.reference}</span></div>}
         </div>
         <div className="flex flex-wrap gap-3 max-md:w-full print:hidden">
-          {canSeeFull && <Link to={`/dossiers/${sheet.id}`} className={buttonClass('secondary')}>Voir le dossier complet</Link>}
+          {canSeeFull && <GoLink to={`/dossiers/${sheet.id}`}>Voir le dossier complet</GoLink>}
           <Button className="max-md:hidden" icon={<Printer className="h-5 w-5" aria-hidden />} onClick={() => window.print()}>Imprimer</Button>
           {primaryAction}
         </div>

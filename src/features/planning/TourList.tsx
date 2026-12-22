@@ -75,18 +75,20 @@ export function TourList() {
         {stops.map((s, n) => {
           const main = s.eventId === current
           const head = (
-            <span className="flex items-center gap-4">
+            <span className="flex items-center gap-3 sm:gap-4">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-lg font-semibold text-accent-contrast"><span className="sr-only">Livraison </span>{n + 1}</span>
-              <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+              <span className="min-w-0">
                 <span className="block text-lg font-semibold leading-tight">{s.title}</span>
-                <span className="block font-normal">Départ <strong className="tabular-nums">{formatTime(s.departure)}</strong>, arrivée avant <strong className="tabular-nums">{formatTime(s.arrival)}</strong></span>
+                {(main || !s.departedAt) && <span className="block font-normal">Départ <strong className="tabular-nums">{formatTime(s.departure)}</strong>, arrivée avant <strong className="tabular-nums">{formatTime(s.arrival)}</strong></span>}
               </span>
               {s.departedAt && <Badge tone={s.warning ? 'warn' : 'ok'}>{`Parti à ${formatClock(s.departedAt)}`}</Badge>}
+              </span>
             </span>
           )
           return (
             <li key={s.eventId} className="print:break-inside-avoid">
-              {main ? <Card><h2 className="mb-3 font-normal">{head}</h2>{details(s, true)}</Card> : <Disclosure summary={head}>{details(s, false)}</Disclosure>}
+              {main ? <Card><div role="heading" aria-level={2} className="mb-3">{head}</div>{details(s, true)}</Card> : <Disclosure summary={head}>{details(s, false)}</Disclosure>}
             </li>
           )
         })}

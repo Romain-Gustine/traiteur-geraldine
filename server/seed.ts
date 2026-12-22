@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs'
 import { addDays, isWeekend, weekdayIndex } from '../src/domain/dates.ts'
 import { suggestNeeds } from '../src/domain/feasibility.ts'
 import { DEFAULT_VAT_RATES } from '../src/domain/invoice.ts'
-import { todayIso } from '../src/domain/format.ts'
+import { formatClock, todayIso } from '../src/domain/format.ts'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../src/features/auth/demoData.ts'
 import type { Db } from './db.ts'
 import { newId, nowIso } from './db.ts'
@@ -413,9 +413,14 @@ function seedOperations(ctx: SeedContext) {
       : db.prepare("SELECT l.id AS key, l.quantity FROM quote_lines l JOIN products p ON p.id = l.product_id WHERE l.event_id = ? AND p.category NOT IN ('Service','Livraison') ORDER BY l.position").all(ev(k))) as { key: string; quantity: number }[]
     for (const r of rows.slice(0, max)) db.prepare('INSERT INTO checklist_marks (event_id, list, item_key, quantity, checked_by, checked_at) VALUES (?,?,?,?,?,?)').run(ev(k), list, r.key, r.quantity, user(list === 'materiel' ? 'rh_logistique' : 'responsable_cuisine'), now)
   }
-  const depart = (k: string, note: string | null) => db.prepare('UPDATE events SET departed_at = ?, departed_by = ?, departure_note = ? WHERE id = ?').run(now, user('employe_terrainchauffeur'), note, ev(k))
-  check('auj_matin', 'materiel'); check('auj_matin', 'cuisine'); depart('auj_matin', null)
-  check('en_cours_fleurus', 'materiel'); check('en_cours_fleurus', 'cuisine', 1); depart('en_cours_fleurus', 'Liste incomplète : cuisine 1 sur 2')
+  // Heure de départ plausible : celle prévue ce matin, ou maintenant si la démo commence plus tôt.
+  const clock = (hhmm: string) => {
+    const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))
+    return new Date(Date.now() - Math.max(0, minutes(formatClock(now)) - minutes(hhmm)) * 60_000).toISOString()
+  }
+  const depart = (k: string, at: string, note: string | null) => db.prepare('UPDATE events SET departed_at = ?, departed_by = ?, departure_note = ? WHERE id = ?').run(clock(at), user('employe_terrainchauffeur'), note, ev(k))
+  check('auj_matin', 'materiel'); check('auj_matin', 'cuisine'); depart('auj_matin', '07:28', null)
+  check('en_cours_fleurus', 'materiel'); check('en_cours_fleurus', 'cuisine', 1); depart('en_cours_fleurus', '10:34', 'Liste incomplète : cuisine 1 sur 2')
   check('auj_soiree', 'materiel', 1); check('auj_soiree', 'cuisine', 1)
   notify(db, [user('admin_ceo'), user('responsable_evenementiel')], ev('en_cours_fleurus'), 'depart_incomplet', `Départ avec une liste incomplète : ${ref('en_cours_fleurus')}`, ['Liste incomplète : cuisine 1 sur 2.'])
 

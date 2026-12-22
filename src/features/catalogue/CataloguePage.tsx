@@ -58,19 +58,19 @@ export function CataloguePage() {
   const a = usePaged(list, 10, `${category}${query}`)
   const b = usePaged(history, 15)
   const input = (p: PricedProduct, key: 'sale' | 'min', label: string) => (
-    <input aria-label={`${label} de ${p.name} (€)`} inputMode="decimal" aria-invalid={Boolean(errors[p.id])} className={`min-h-11 w-24 rounded-ui border-2 bg-surface px-3 text-right font-semibold tabular-nums ${errors[p.id] ? 'border-danger-line' : 'border-control'}`} value={field(p)[key]} onChange={(e) => edit(p, key, e.target.value)} />
+    <input aria-label={`${label} de ${p.name} (€)`} inputMode="decimal" aria-invalid={Boolean(errors[p.id])} className={`min-h-11 w-24 rounded-field border-2 bg-surface px-3 text-right font-semibold tabular-nums ${errors[p.id] ? 'border-danger-line' : 'border-control'}`} value={field(p)[key]} onChange={(e) => edit(p, key, e.target.value)} />
   )
 
   if (!products) return <p>Chargement…</p>
   return (
     <div className="space-y-5">
-      <PageHeader title="Catalogue et prix" text="Sous le prix minimum, une ligne de devis demande l’accord du CEO." />
+      <PageHeader title="Catalogue et prix" text="Un changement de prix ne touche que les futurs devis. Sous le minimum, une ligne demande l’accord du CEO." />
       <Tabs label="Catalogue" value={tab} onChange={setTab} tabs={[{ id: 'prix', label: 'Prix', count: products.length }, { id: 'historique', label: 'Historique des prix' }]} />
       {tab === 'prix' ? (
         <>
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <Search label="Chercher un produit" value={query} onChange={setQuery} />
-            <select aria-label="Catégorie" className="min-h-12 rounded-ui border-2 border-control bg-surface px-3 md:min-h-11" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <select aria-label="Catégorie" className="min-h-12 rounded-field border-2 border-control bg-surface px-3" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="toutes">Toutes les catégories</option>
               {[...new Set(products.map((p) => p.category))].map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
@@ -93,7 +93,8 @@ export function CataloguePage() {
             { header: 'Prix', cell: (h) => FIELD_LABELS[h.field] ?? h.field },
             { header: 'Avant', cell: (h) => (h.oldValue !== null ? formatEuro(Number(h.oldValue)) : '—'), numeric: true },
             { header: 'Après', cell: (h) => <strong>{h.newValue !== null ? formatEuro(Number(h.newValue)) : '—'}</strong>, numeric: true },
-            { header: 'Quand', cell: (h) => `${formatDateTime(h.changedAt)}${h.changedBy ? `, ${h.changedBy}` : ''}`, secondary: true },
+            { header: 'Quand', cell: (h) => formatDateTime(h.changedAt) },
+            { header: 'Qui', cell: (h) => h.changedBy ?? '—' },
           ]} />
           {b.more}
         </>

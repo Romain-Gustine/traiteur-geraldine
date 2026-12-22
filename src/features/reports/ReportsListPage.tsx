@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { listReports, type ReportSummary } from '../../data/reports'
 import { formatDate } from '../../domain/format'
 import { eventPath, type Role } from '../../domain/roles'
-import { Badge, Disclosure, EmptyState, PageHeader, Search, Tabs, buttonClass, matches, usePaged } from '../../ui'
+import { Badge, Disclosure, EmptyState, PageHeader, Search, Tabs, GoLink, matches, usePaged } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { Incidents, Photos, ReportView } from './ReportSection'
 
@@ -50,7 +49,7 @@ export function ReportsListPage() {
                   {r.incidents.length > 0 && <Incidents items={r.incidents} />}
                   {r.report && <ReportView r={r.report} />}
                   {r.photos.length > 0 && <Photos items={r.photos} />}
-                  <Link className={buttonClass('secondary')} to={open(profile.role, r.eventId)}>Ouvrir l’événement</Link>
+                  <GoLink to={open(profile.role, r.eventId)}>Ouvrir l’événement</GoLink>
                 </div>
               </Disclosure>
             </li>

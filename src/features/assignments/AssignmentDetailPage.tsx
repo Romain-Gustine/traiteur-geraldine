@@ -6,7 +6,7 @@ import { ApiError } from '../../data/http'
 import { ASSIGN_ROLE_LABELS, isFirmConflict, missingText, type AssignRole, type Conflict } from '../../domain/assignments'
 import { formatTime, formatWeekdayShort } from '../../domain/format'
 import { eventPath, FIELD_SUBTYPE_LABELS, type FieldSubtype } from '../../domain/roles'
-import { Alert, Button, Card, ConfirmModal, Disclosure, EmptyState, Input, Modal, PageHeader, Search, Tabs, buttonClass, matches, usePaged, useToast } from '../../ui'
+import { Alert, Button, Card, ConfirmModal, Disclosure, EmptyState, Input, Modal, PageHeader, Search, Tabs, buttonClass, matches, usePaged, useToast, GoLink } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { missingTone } from './AssignmentsPage'
 
@@ -87,7 +87,7 @@ export function AssignmentDetailPage() {
     <div className="space-y-5">
       <Link to="/affectations" className="inline-flex min-h-11 items-center gap-2 font-semibold text-accent-ink"><ArrowLeft className="h-5 w-5" aria-hidden /> Affectations</Link>
       <PageHeader title={e.title} text={`${formatWeekdayShort(e.eventDate)}, ${formatTime(e.startTime)} – ${formatTime(e.endTime)} · ${e.guestCount} personnes · ${e.reference}`}>
-        <Link to={eventPath(profile.role, e.id)} className={buttonClass('secondary')}>Voir l’événement</Link>
+        <GoLink to={eventPath(profile.role, e.id)}>Voir l’événement</GoLink>
         <Link to={`/planning-semaine?jour=${e.eventDate}`} className={buttonClass('secondary')}>Heures de l’équipe</Link>
       </PageHeader>
 

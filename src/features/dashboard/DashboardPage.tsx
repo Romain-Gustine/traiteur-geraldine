@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getDashboard, type Dashboard, type DashboardEvent } from '../../data/dashboard'
 import { formatDate, formatDayMonth, formatTime, formatWeekdayShort } from '../../domain/format'
 import type { Indicator } from '../../domain/indicators'
-import { Badge, Button, Card, EmptyState, PageHeader, StatusBadge, TONES, usePaged, useToast, type Tone } from '../../ui'
+import { Badge, Button, Card, EmptyState, PageHeader, StatusBadge, TONES, usePaged, useToast, type Tone, GoChip } from '../../ui'
 import { DashboardTabs } from './DashboardTabs'
 
 const NAMES = { personnel: 'Personnel', vehicules: 'Véhicules', stock: 'Stock' } as const
@@ -20,7 +20,7 @@ const euros = (n: number) => new Intl.NumberFormat('fr-BE', { style: 'currency',
 
 function Kpi({ value, label, to, strong }: { value: string; label: string; to: string; strong?: boolean }) {
   return (
-    <Link to={to} className={`flex min-h-24 items-center justify-between gap-2 rounded-ui border-2 px-4 py-3 shadow-card ${strong ? 'border-accent bg-accent text-accent-contrast hover:bg-accent-hover' : 'border-line bg-surface hover:bg-accent-soft'}`}>
+    <Link to={to} className={`flex min-h-24 items-center justify-between gap-2 rounded-card border-2 px-5 py-4 shadow-card ${strong ? 'border-accent bg-accent text-accent-contrast hover:bg-accent-hover' : 'border-line bg-surface hover:bg-accent-soft'}`}>
       <span className="min-w-0">
         <span className="block text-2xl font-semibold leading-none tabular-nums md:text-3xl">{value}</span>
         <span className="mt-2 block font-semibold leading-tight">{label}</span>
@@ -52,7 +52,7 @@ export function DashboardPage() {
   const todo: Todo[] = !data || !k ? [] : [
     ...data.urgent.map((e): Todo => {
       const list = problems(e)
-      return { key: e.id, tone: e.departureNote ? 'danger' : worst(list)!, title: e.title, text: `${e.departureNote ? 'Parti avec une liste incomplète · ' : ''}${e.eventDate === data.today ? 'Aujourd’hui' : formatWeekdayShort(e.eventDate)} · ${[list.some((p) => p.name !== 'Stock') && e.missing ? `il manque ${e.missing}` : '', ...e.shortages].filter(Boolean).join(' · ')}`, to: e.departureNote ? '/departs' : list.some((p) => p.name === 'Stock') && list.length === 1 ? '/materiel' : `/affectations/${e.id}` }
+      return { key: e.id, tone: e.departureNote ? 'danger' : worst(list)!, title: e.title, text: [e.eventDate === data.today ? 'Aujourd’hui' : formatWeekdayShort(e.eventDate), e.departureNote ? 'parti avec une liste incomplète' : '', list.some((p) => p.name !== 'Stock') && e.missing ? `il manque ${e.missing}` : '', ...e.shortages].filter(Boolean).join(' · '), to: e.departureNote ? '/departs' : list.some((p) => p.name === 'Stock') && list.length === 1 ? '/materiel' : `/affectations/${e.id}` }
     }),
     ...data.kitchen.map((m): Todo => ({ key: m, tone: 'warn', title: 'Cuisine centrale', text: m.replace('Cuisine centrale : ', '').replace(/^il/, 'Il'), to: '/cuisine' })),
     ...(k.overridesPending ? [{ key: 'd', tone: 'warn' as const, title: n(k.overridesPending, 'dérogation de prix demandée', 'dérogations de prix demandées'), text: 'Accorder ou refuser', to: '/modifications' }] : []),
@@ -89,7 +89,7 @@ export function DashboardPage() {
                         <Card tone={t.tone} className="flex h-full items-center gap-3 hover:bg-accent-soft">
                           <Icon className={`h-7 w-7 shrink-0 ${text}`} aria-hidden />
                           <span className="min-w-0 flex-1"><span className="block text-lg font-semibold leading-tight">{t.title}</span><span className="block">{t.text}</span></span>
-                          <ChevronRight className="h-6 w-6 shrink-0" aria-hidden />
+                          <GoChip />
                         </Card>
                       </Link>
                     </li>
@@ -139,6 +139,7 @@ export function DashboardPage() {
                         <span className="w-14 text-lg font-semibold tabular-nums">{formatTime(e.startTime)}</span>
                         <span className="min-w-48 flex-1"><span className="font-semibold">{e.title}</span> · {e.guestCount} couverts</span>
                         {list.length > 0 ? list.map((p) => <Badge key={p.name} tone={p.tone}>{`${p.name} : ${short(p.ind).replace(/^.*: (\d+ \/ \d+)$/, '$1')}`}</Badge>)
+                          : e.departureNote ? <Badge tone="danger">Parti, liste incomplète</Badge>
                           : !running ? <StatusBadge status={e.status} />
                           : todoLater ? <Badge tone="info">Équipe à affecter</Badge>
                           : e.preparing ? <Badge tone="info">En préparation</Badge>

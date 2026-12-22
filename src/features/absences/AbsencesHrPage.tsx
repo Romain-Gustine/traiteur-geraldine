@@ -97,7 +97,7 @@ export function AbsencesHrPage() {
         <>
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <Search label="Chercher un nom" value={query} onChange={setQuery} />
-            <select aria-label="Statut" className="min-h-12 rounded-ui border-2 border-control bg-surface px-3 md:min-h-11" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select aria-label="Statut" className="min-h-12 rounded-field border-2 border-control bg-surface px-3" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="toutes">Tous les statuts</option>
               {ABSENCE_STATUSES.map((s) => <option key={s} value={s}>{ABSENCE_STATUS_LABELS[s]}</option>)}
             </select>

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Download } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { ApiError } from '../../data/http'
 import { exportAllUrl, exportOneUrl, listIssued, listToInvoice, listVat, saveVat, type IssuedInvoice, type ToInvoiceItem, type VatRate } from '../../data/invoices'
 import { formatDate, formatEuro, parseDecimal } from '../../domain/format'
 import { isValidVatRate } from '../../domain/invoice'
-import { Badge, Button, Card, EmptyState, Input, PageHeader, Search, Table, Tabs, buttonClass, matches, usePaged, useToast } from '../../ui'
+import { Badge, Button, Card, EmptyState, Input, PageHeader, Search, Table, Tabs, buttonClass, matches, usePaged, useToast, GoChip } from '../../ui'
 
 // US8 : facturation. « À facturer » = factures générées à la clôture, pas encore transmises ; puis les transmises, et taux de TVA dans leur propre onglet.
 export function ToInvoicePage() {
@@ -70,7 +70,7 @@ export function ToInvoicePage() {
                       <p className="text-2xl font-semibold tabular-nums">{formatEuro(e.totalIncl)} <span className="text-sm font-normal">TVAC</span></p>
                     </div>
                   </div>
-                  <ChevronRight className="h-6 w-6 shrink-0" aria-hidden />
+                  <GoChip />
                 </Card>
               </Link>
             </li>

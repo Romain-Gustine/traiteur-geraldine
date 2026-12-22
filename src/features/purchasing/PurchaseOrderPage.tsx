@@ -42,7 +42,7 @@ export function PurchaseOrderPage() {
         {o.status === 'brouillon' && <Button variant="primary" icon={<Send className="h-5 w-5" aria-hidden />} onClick={() => setConfirm(true)}>Marquer comme envoyé</Button>}
       </PageHeader>
 
-      <article className="rounded-ui border border-line bg-surface p-6 shadow-soft print:border-0 print:p-0 print:shadow-none">
+      <article className="rounded-card border border-line bg-surface p-6 shadow-card print:border-0 print:p-0 print:shadow-none">
         <header className="flex flex-wrap justify-between gap-4 border-b border-line pb-4">
           <div>
             <p className="font-display text-3xl font-semibold">Traiteur Géraldine</p>

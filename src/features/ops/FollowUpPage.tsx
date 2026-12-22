@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
 import { listFollowed, type FollowedEvent } from '../../data/ops'
 import { formatTime, formatWeekdayShort, todayIso } from '../../domain/format'
 import { issuesOf } from '../../domain/followUp'
 import { eventPath } from '../../domain/roles'
-import { Badge, Card, EmptyState, PageHeader, Search, TONES, Tabs, matches, usePaged, useToast } from '../../ui'
+import { Badge, Card, EmptyState, PageHeader, Search, TONES, Tabs, matches, usePaged, useToast, GoChip } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 
 type Tab = 'jour' | 'traiter' | 'tous'
@@ -65,7 +64,7 @@ export function FollowUpPage() {
                         </ul>
                       )}
                     </div>
-                    <ChevronRight className="h-6 w-6 shrink-0" aria-hidden />
+                    <GoChip />
                   </Card>
                 </Link>
               </li>

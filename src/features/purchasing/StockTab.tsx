@@ -37,7 +37,7 @@ export function StockTab() {
   const list = (rows ?? []).filter((i) => (tab === 'tous' || i.belowMin) && matches(query, i.name, i.supplier))
   const { shown, more } = usePaged(list, 10, `${tab}${query}`)
   const field = (i: IngredientRow, key: 'stock' | 'min', label: string) => (
-    <input aria-label={`${label} : ${i.name}`} inputMode="decimal" className="min-h-11 w-24 rounded-ui border-2 border-control bg-surface px-3 text-right font-semibold tabular-nums" value={val(i)[key]} onChange={(e) => setDrafts((d) => ({ ...d, [i.id]: { ...val(i), [key]: e.target.value } }))} />
+    <input aria-label={`${label} : ${i.name}`} inputMode="decimal" className="min-h-11 w-24 rounded-field border-2 border-control bg-surface px-3 text-right font-semibold tabular-nums" value={val(i)[key]} onChange={(e) => setDrafts((d) => ({ ...d, [i.id]: { ...val(i), [key]: e.target.value } }))} />
   )
 
   if (rows === null) return <p>Chargement…</p>

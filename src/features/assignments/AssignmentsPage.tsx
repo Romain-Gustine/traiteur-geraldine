@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarRange, ChevronRight } from 'lucide-react'
+import { CalendarRange } from 'lucide-react'
 import { listAssignable, type AssignEventBrief } from '../../data/assignments'
 import { missingText } from '../../domain/assignments'
 import { daysBetween } from '../../domain/dates'
 import { formatTime, formatWeekdayShort, todayIso } from '../../domain/format'
 import { incompleteLevel } from '../../domain/indicators'
-import { Badge, Card, EmptyState, PageHeader, Search, Tabs, buttonClass, matches, usePaged, useToast, type Tone } from '../../ui'
+import { Badge, Card, EmptyState, PageHeader, Search, Tabs, buttonClass, matches, usePaged, useToast, type Tone, GoChip } from '../../ui'
 
 // Urgence d'un manque : un événement lointain sans noms n'est pas une alerte (6.5).
 export function missingTone(e: Pick<AssignEventBrief, 'complete' | 'eventDate'>): Tone {
@@ -59,7 +59,7 @@ export function AssignmentsPage() {
                       </div>
                       <Badge tone={tone}>{e.complete ? 'Équipe complète' : `Il manque ${missingText(e.coverage)}`}</Badge>
                     </div>
-                    <ChevronRight className="h-6 w-6 shrink-0" aria-hidden />
+                    <GoChip />
                   </Card>
                 </Link>
               </li>

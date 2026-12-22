@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, MapPin, Navigation, Printer } from 'lucide-react'
+import { MapPin, Navigation, Printer } from 'lucide-react'
 import { getMyPlanning, type PlannedShift, type PlanningItem } from '../../data/planning'
 import { ASSIGN_ROLE_LABELS } from '../../domain/assignments'
 import { routeUrl } from '../../domain/eventTitle'
 import { formatTime, formatWeekdayShort } from '../../domain/format'
 import { PLANNING_RANGE_LABELS, type PlanningRange } from '../../domain/planning'
-import { Button, Card, EmptyState, PageHeader, Tabs, buttonClass, usePaged, useToast } from '../../ui'
+import { Button, Card, EmptyState, PageHeader, Tabs, buttonClass, usePaged, useToast, GoChip } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { TourList } from './TourList'
 
@@ -72,7 +72,7 @@ export function PlanningPage() {
                         <p className="mt-1 flex items-start gap-2"><MapPin className="mt-0.5 h-5 w-5 shrink-0" aria-hidden /> <span>{i.location}{i.role && !isManager && i.role !== 'chauffeur' ? `, ${ASSIGN_ROLE_LABELS[i.role].toLowerCase()}` : ''}</span></p>
                       </Row>
                     </div>
-                    {i.role !== 'chauffeur' && <ChevronRight className="h-7 w-7 shrink-0 print:hidden" aria-hidden />}
+                    {i.role !== 'chauffeur' && <GoChip />}
                   </div>
                   {i.location && <a href={routeUrl(i.location)} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'relative z-10 mt-3 max-md:w-full print:hidden')}><Navigation className="h-5 w-5" aria-hidden /> Itinéraire</a>}
                 </Card>

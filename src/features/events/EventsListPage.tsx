@@ -114,7 +114,7 @@ export function EventsListPage() {
     { header: 'Lieu', cell: (e) => e.location ?? '—', secondary: true },
     { header: 'Statut', cell: (e) => <DossierStatus e={e} /> },
   ]
-  const select = 'min-w-0 min-h-12 rounded-field border-2 border-control bg-surface px-3 md:min-h-11'
+  const select = 'min-w-0 min-h-12 rounded-field border-2 border-control bg-surface px-3'
 
   return (
     <div className="space-y-5">
