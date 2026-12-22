@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
+export const BASE = `http://localhost:${5273 + Number(process.env.E2E_SHIFT ?? 0)}`
 export const PASSWORD = 'Demo-2026!'
 export const ACCOUNT = {
   admin: 'admin@demo.example.com',
@@ -12,6 +13,7 @@ export const ACCOUNT = {
   serveur: 'serveur@demo.example.com',
   flexi: 'flexi@demo.example.com',
   facturation: 'facturation@demo.example.com',
+  evenementiel: 'evenementiel@demo.example.com',
 } as const
 
 // Aucune erreur dans la console du navigateur : chaque page est surveillée, l'appelant vérifie `errors` en fin de test.
@@ -26,7 +28,13 @@ export function watchConsole(page: Page): { errors: string[] } {
   return state
 }
 
+// Le tutoriel d'accueil a son propre test : ailleurs, on le considère comme déjà proposé.
+export const skipTutorial = (page: Page) => page.addInitScript(() => {
+  if (!localStorage.getItem('traiteur-geraldine.preferences')) localStorage.setItem('traiteur-geraldine.preferences', JSON.stringify({ tutorielVu: true }))
+})
+
 export async function login(page: Page, email: string): Promise<void> {
+  await skipTutorial(page)
   await page.goto('/login')
   await page.getByLabel('Adresse e-mail').fill(email)
   await page.getByLabel('Mot de passe').fill(PASSWORD)

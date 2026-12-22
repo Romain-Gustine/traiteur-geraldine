@@ -1,12 +1,11 @@
 import { expect, request, test, type Page } from '@playwright/test'
-import { canAccessPath, modulesForRole, ROLES, type Role } from '../src/domain/roles'
-import { ACCOUNT, PASSWORD, login } from './helpers'
+import { canAccessPath, modulesForRole, ROLES, type FieldSubtype, type Role } from '../src/domain/roles'
+import { ACCOUNT, BASE, PASSWORD, login } from './helpers'
 
 // Barre latérale et menu mobile : « Changer de rôle » et « Se déconnecter » sont visibles sur CHAQUE page de CHAQUE rôle.
 // Desktop 1440×900 : visibles sans défiler (barre fixe pleine hauteur). Mobile 390×844 : accessibles via le menu.
 // Instance séparée (ports 5273 et 3101, base temporaire) : l'environnement de l'utilisateur n'est pas touché.
 
-const BASE = 'http://localhost:5273'
 const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 390, height: 844 }
 
@@ -18,7 +17,10 @@ const ACCOUNT_OF: Record<Role, string> = {
   maitre_hotel: ACCOUNT.maitre,
   employe_terrain: ACCOUNT.chauffeur,
   facturation: ACCOUNT.facturation,
+  responsable_evenementiel: ACCOUNT.evenementiel,
 }
+
+const SUBTYPE: Partial<Record<Role, FieldSubtype>> = { employe_terrain: 'chauffeur' }
 
 // Pages de détail (identifiants réels de la base de test), pour couvrir aussi les écrans longs : dossier, facture, bon de commande…
 async function detailPaths(): Promise<string[]> {
@@ -39,6 +41,16 @@ const inScreen = async (page: Page) => {
     await expect(c).toBeInViewport({ ratio: 1 })
   }
 }
+// Section 1 : toutes les entrées du menu sont visibles sans défiler, jusqu'à 720 px de haut.
+const wholeMenu = async (page: Page) => {
+  for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720]]) {
+    await page.setViewportSize({ width, height })
+    for (const link of await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link').all()) await expect(link, `${width} × ${height}`).toBeInViewport({ ratio: 1 })
+    const hidden = await page.getByRole('navigation', { name: 'Navigation principale' }).evaluate((n) => n.parentElement!.scrollHeight - n.parentElement!.clientHeight)
+    expect(hidden, `${width} × ${height} : menu coupé de ${hidden} px`).toBeLessThanOrEqual(0)
+    await inScreen(page)
+  }
+}
 const settle = async (page: Page) => {
   await expect(page.locator('main')).toBeVisible()
   await page.waitForLoadState('networkidle')
@@ -46,9 +58,10 @@ const settle = async (page: Page) => {
 
 for (const role of ROLES) {
   test(`${role} : « Changer de rôle » et « Se déconnecter » visibles sur chaque page (1440×900 et 390×844)`, async ({ page }) => {
-    const paths = [...new Set([...modulesForRole(role).map((m) => m.path), '/notifications', ...(await detailPaths()).filter((p) => canAccessPath(role, p))])]
+    const paths = [...new Set([...modulesForRole(role, SUBTYPE[role]).map((m) => m.path), '/notifications', ...(await detailPaths()).filter((p) => canAccessPath(role, p, SUBTYPE[role]))])]
     await login(page, ACCOUNT_OF[role])
 
+    await wholeMenu(page)
     // Desktop : sans défiler, en haut de page comme tout en bas (la barre est fixe).
     await page.setViewportSize(DESKTOP)
     for (const path of paths) {

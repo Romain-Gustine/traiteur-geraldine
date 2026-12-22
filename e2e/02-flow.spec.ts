@@ -2,12 +2,11 @@ import { mkdirSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, request, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
-import { ACCOUNT, FINANCIAL, PASSWORD, addDays, login, nearWeekday, today, watchConsole } from './helpers'
+import { ACCOUNT, BASE, FINANCIAL, PASSWORD, addDays, login, nearWeekday, today, watchConsole } from './helpers'
 
 // Flux complet, de la demande client à la facturation, sur une instance séparée (base temporaire).
 // Chaque rôle a sa propre session (contexte de navigateur) ; aucune erreur de console n'est tolérée.
 
-const BASE = 'http://localhost:5273'
 const errors: string[] = []
 
 async function as(browser: Browser, email: string): Promise<Page> {
@@ -26,6 +25,7 @@ async function api(email: string): Promise<APIRequestContext> {
 }
 const shot = async (page: Page, name: string) => {
   mkdirSync(join('docs', 'captures', 'desktop'), { recursive: true })
+  await page.waitForLoadState('networkidle')
   await page.screenshot({ path: join('docs', 'captures', 'desktop', `9${name}.png`), fullPage: true })
 }
 const confirmDialog = (page: Page, name: string) => page.getByRole('dialog').getByRole('button', { name }).click()
@@ -48,18 +48,21 @@ test('flux complet : demande → devis → commande → affectations → jour J 
     await commercial.getByLabel('Heure de début', { exact: true }).fill('12:00')
     await commercial.getByLabel('Heure de fin', { exact: true }).fill('16:00')
     await commercial.getByLabel('Lieu (adresse)').fill('Rue de l’Essai 1, 1000 Bruxelles')
-    await commercial.getByLabel('Nombre estimé de personnes').fill('1500')
+    await commercial.getByLabel('Nombre de personnes').fill('1500')
     await commercial.getByLabel('Type de prestation').selectOption('buffet_froid')
-    await commercial.getByLabel('Contact sur place').fill('M. Essai — 0470 00 00 00')
+    await commercial.getByLabel('Contact sur place').fill('M. Essai, 0470 00 00 00')
     await commercial.getByRole('button', { name: 'Préparer le devis' }).click()
-    await expect(commercial.getByRole('heading', { name: 'Devis', exact: true })).toBeVisible()
-    reference = (await commercial.getByRole('heading', { level: 1 }).innerText()).trim()
+    await expect(commercial.getByRole('heading', { name: 'Menu', exact: true })).toBeVisible()
+    reference = (await commercial.getByText(/^EV-\d{4}-\d{4}$/).first().innerText()).trim()
     eventUrl = new URL(commercial.url()).pathname
     expect(reference).toMatch(/^EV-\d{4}-\d{4}$/)
-    await commercial.getByLabel('Produit du catalogue').selectOption({ label: 'Buffets — Buffet froid classique (personne)' })
-    await commercial.getByLabel('Quantité').fill('1500')
-    await commercial.getByLabel('Prix unitaire (€)').fill('10')
-    await commercial.getByRole('button', { name: 'Ajouter la ligne' }).click()
+    await commercial.getByLabel('Ajouter un produit du catalogue').selectOption({ label: 'Buffet froid classique' })
+    await commercial.getByLabel('Quantité', { exact: true }).fill('1500')
+    await commercial.getByRole('button', { name: 'Ajouter au menu' }).click()
+    await toast(commercial, 'est ajouté au menu')
+    await commercial.getByRole('tab', { name: 'Finances' }).click()
+    await commercial.getByLabel('Prix unitaire de Buffet froid classique (€)').fill('17')
+    await commercial.getByLabel('Prix unitaire de Buffet froid classique (€)').blur()
     await expect(commercial.getByText(/Prix inférieur au minimum de/)).toBeVisible()
   })
 
@@ -69,6 +72,7 @@ test('flux complet : demande → devis → commande → affectations → jour J 
     await expect(commercial.getByText(/sous le prix minimum/).first()).toBeVisible()
     await expect(commercial.getByText(/Il manque \d+ serveurs/).first()).toBeVisible()
     await shot(commercial, '1-flux-validation-bloquee')
+    await commercial.getByRole('dialog').getByRole('button', { name: 'Fermer' }).last().click()
     await commercial.getByRole('button', { name: 'Demander une dérogation' }).click()
     await toast(commercial, 'La dérogation a été demandée au CEO')
   })
@@ -76,7 +80,8 @@ test('flux complet : demande → devis → commande → affectations → jour J 
   // ---------- 2. L'admin accorde la dérogation de prix, puis force la faisabilité ----------
   const admin = await as(browser, ACCOUNT.admin)
   await test.step('dérogation de prix par l’admin, puis forçage de la faisabilité avec justification', async () => {
-    await admin.goto(eventUrl)
+    await admin.goto(`${eventUrl}?section=finances`)
+    await expect(admin.getByRole('heading', { name: 'Marge (visible du CEO seulement)' })).toBeVisible()
     await expect(admin.getByText('Dérogation demandée')).toBeVisible()
     await admin.getByRole('button', { name: 'Accorder une dérogation' }).click()
     await admin.getByLabel('Motif de la dérogation').fill('Gros volume : marge réduite acceptée (test e2e)')
@@ -86,23 +91,24 @@ test('flux complet : demande → devis → commande → affectations → jour J 
     await admin.getByRole('button', { name: 'Valider la commande' }).click()
     await expect(admin.getByText(/Il manque \d+ serveurs/).first()).toBeVisible()
     await expect(admin.getByText(/sous le prix minimum/)).toHaveCount(0)
-    const force = admin.getByRole('button', { name: 'Forcer la validation malgré le manque' })
+    const force = admin.getByRole('dialog').getByRole('button', { name: 'Forcer la validation' })
     await expect(force).toBeDisabled()
-    await admin.getByLabel('Justification du forçage (obligatoire)').fill('Renforts externes prévus avec le client (test e2e)')
+    await admin.getByLabel('Justification du forçage').fill('Renforts externes prévus avec le client (test e2e)')
     await force.click()
-    await confirmDialog(admin, 'Forcer la validation')
     await toast(admin, 'validée par forçage')
     await expect(admin.getByText('Commandé').first()).toBeVisible()
+    await admin.getByText(/Ressources insuffisantes ce jour-là, validation forcée/).click()
     await expect(admin.getByText(/Validation forcée par Marc Lambert/)).toBeVisible()
   })
 
   await test.step('l’admin ramène la commande à 40 personnes (modification directe, tracée)', async () => {
     await admin.getByRole('button', { name: 'Modifier la commande' }).click()
-    const panel = admin.locator('section', { has: admin.getByRole('heading', { name: 'Modifier la commande' }) })
-    await panel.getByLabel('Nombre de personnes').fill('40')
-    await panel.getByLabel('Quantité').first().fill('40')
+    const panel = admin.getByRole('dialog')
+    await panel.getByRole('button', { name: 'Nombre de personnes' }).click()
+    await panel.getByRole('textbox', { name: 'Nombre de personnes' }).fill('40')
     await panel.getByRole('button', { name: 'Enregistrer la modification' }).click()
     await toast(admin, 'La modification est enregistrée')
+    await admin.getByRole('tab', { name: 'Historique' }).click()
     await expect(admin.getByText(/Nombre de personnes/).first()).toBeVisible()
     await expect(admin.getByText(/Forçage de la faisabilité/)).toBeVisible() // historique
   })
@@ -112,24 +118,24 @@ test('flux complet : demande → devis → commande → affectations → jour J 
   await test.step('la RH affecte un chauffeur, un maître d’hôtel et un véhicule', async () => {
     await rh.goto('/affectations')
     await rh.getByRole('link', { name: new RegExp(reference) }).click()
-    await expect(rh.getByRole('heading', { name: 'Couverture du besoin' })).toBeVisible()
-    await rh.getByLabel('Poste', { exact: true }).selectOption('chauffeur')
-    await rh.getByRole('button', { name: 'Affecter' }).first().click()
-    await toast(rh, /est affecté/)
-    await rh.getByLabel('Poste', { exact: true }).selectOption('maitre_hotel')
-    await rh.getByRole('button', { name: 'Affecter' }).first().click()
-    await toast(rh, /est affecté/)
-    const vehicles = rh.locator('section', { has: rh.getByRole('heading', { name: 'Véhicules' }) })
-    await vehicles.getByRole('button', { name: 'Affecter' }).first().click()
-    await expect(rh.getByText('Chauffeurs : 1 / 1')).toBeVisible()
-    await expect(rh.getByText('Véhicules : 1 / 1')).toBeVisible()
+    await expect(rh.getByRole('heading', { name: /^Déjà affectés/ })).toBeVisible()
+    await expect(rh.getByRole('status').filter({ hasText: /Il manque .*1 chauffeur/ }).first()).toBeVisible()
+    await rh.getByRole('tab', { name: /Chauffeurs 0\/1/ }).click()
+    await rh.getByRole('button', { name: /^Affecter / }).first().click()
+    await expect(rh.getByRole('tab', { name: /Chauffeurs 1\/1/ })).toBeVisible()
+    await rh.getByRole('tab', { name: /Maîtres d’hôtel/ }).click()
+    await rh.getByRole('button', { name: 'Affecter Thomas Peeters' }).click()
+    await expect(rh.getByRole('tab', { name: /Maîtres d’hôtel 1/ })).toBeVisible()
+    await rh.getByRole('tab', { name: /Véhicules 0\/1/ }).click()
+    await rh.getByRole('button', { name: /^Affecter / }).first().click()
+    await expect(rh.getByRole('tab', { name: /Véhicules 1\/1/ })).toBeVisible()
     await shot(rh, '2-flux-affectations')
   })
 
   // ---------- 4. Le planning d'un chauffeur et la fiche simplifiée du maître d'hôtel ----------
   await test.step('planning du chauffeur : sans donnée financière, imprimable', async () => {
     const chauffeur = await as(browser, ACCOUNT.chauffeur)
-    await expect(chauffeur.getByRole('heading', { name: 'Mon planning' })).toBeVisible()
+    await expect(chauffeur.getByRole('heading', { name: 'Ma tournée du jour' })).toBeVisible()
     await expect(chauffeur.getByText(/Fleurus/).first()).toBeVisible()
     await expect(chauffeur.getByRole('link', { name: 'Itinéraire' }).first()).toBeVisible()
     expect(await chauffeur.locator('main').innerText()).not.toMatch(FINANCIAL)
@@ -143,11 +149,9 @@ test('flux complet : demande → devis → commande → affectations → jour J 
 
   await test.step('fiche simplifiée du maître d’hôtel (menu sans prix, contact sur place)', async () => {
     const maitre = await as(browser, ACCOUNT.maitre)
-    await maitre.getByRole('tab', { name: 'À venir' }).click()
-    await maitre.locator('li', { hasText: 'Elodie' }).first().isVisible().catch(() => false)
     await maitre.goto(eventUrl.replace('/dossiers/', '/fiche/'))
     await expect(maitre.getByRole('heading', { name: 'Menu' })).toBeVisible()
-    await expect(maitre.getByText('M. Essai — 0470 00 00 00')).toBeVisible()
+    await expect(maitre.getByText('M. Essai, 0470 00 00 00')).toBeVisible()
     await expect(maitre.getByText('Buffet froid classique')).toBeVisible()
     expect(await maitre.locator('main').innerText()).not.toMatch(FINANCIAL)
     await maitre.context().close()
@@ -157,17 +161,18 @@ test('flux complet : demande → devis → commande → affectations → jour J 
   await test.step('le commercial demande une modification à moins de 7 jours ; l’admin l’accepte', async () => {
     await commercial.goto(eventUrl)
     await commercial.getByRole('button', { name: 'Modifier la commande' }).click()
-    await expect(commercial.getByText(/au-delà de la date limite de 7 jours/)).toBeVisible()
-    const panelC = commercial.locator('section', { has: commercial.getByRole('heading', { name: 'Modifier la commande' }) })
+    const panelC = commercial.getByRole('dialog')
+    await panelC.getByRole('button', { name: 'Horaires' }).click()
     await panelC.getByLabel('Heure de début').fill('11:00')
-    await commercial.getByRole('button', { name: 'Envoyer la demande à l’administrateur' }).click()
-    await toast(commercial, 'Votre demande a été envoyée')
+    await expect(panelC.getByText('Cette modification demande un accord')).toBeVisible()
+    await panelC.getByRole('button', { name: 'Envoyer la demande d’accord' }).click()
+    await toast(commercial, 'Votre demande est envoyée')
     await expect(commercial.getByText('Demande de modification en attente d’accord')).toBeVisible()
 
     await admin.goto('/modifications')
     await expect(admin.getByText('Heure de début : 12:00 → 11:00')).toBeVisible()
     await shot(admin, '3-flux-demande-de-modification')
-    await admin.locator('li', { hasText: reference }).getByRole('button', { name: 'Accepter la modification' }).click()
+    await admin.locator('li', { hasText: reference }).getByRole('button', { name: 'Accepter', exact: true }).click()
     await toast(admin, 'La modification est appliquée')
   })
 
@@ -186,9 +191,11 @@ test('flux complet : demande → devis → commande → affectations → jour J 
   await test.step('tableau de bord du CEO', async () => {
     await admin.goto('/tableau-de-bord')
     await expect(admin.getByText('Événements cette semaine')).toBeVisible()
-    if ((await admin.getByText(reference).count()) === 0) await admin.getByRole('button', { name: 'Semaine suivante' }).click()
-    await expect(admin.getByText(reference).first()).toBeVisible()
-    await expect(admin.getByText(/Personnel :/).first()).toBeVisible()
+    await expect(admin.getByRole('heading', { name: /^À traiter/ })).toBeVisible()
+    const day = admin.getByRole('tab', { name: new RegExp(`${D.slice(8, 10)}/${D.slice(5, 7)}`) })
+    if ((await day.count()) === 0) await admin.getByRole('button', { name: 'Semaine suivante' }).click()
+    await day.click()
+    await expect(admin.getByRole('link', { name: new RegExp(reference) })).toBeVisible()
     await shot(admin, '4-flux-tableau-de-bord')
   })
 
@@ -218,6 +225,7 @@ test('flux complet : demande → devis → commande → affectations → jour J 
     await maitre.getByRole('button', { name: 'Démarrer l’événement' }).click()
     await confirmDialog(maitre, 'Démarrer l’événement')
     await expect(maitre.getByText('En cours').first()).toBeVisible()
+    await maitre.getByRole('tab', { name: 'Rapport' }).click()
     await maitre.getByLabel('Déroulement').fill('Service sans accroc, tout le monde est parti ravi.')
     await maitre.getByLabel('Incidents').fill('Un verre cassé.')
     await maitre.getByLabel('Remarques du client').fill('Très satisfait.')
@@ -238,6 +246,7 @@ test('flux complet : demande → devis → commande → affectations → jour J 
   await test.step('la facturation lit le rapport, émet la facture et exporte le CSV', async () => {
     const billing = await as(browser, ACCOUNT.facturation)
     await billing.getByRole('link', { name: /Société Essai E2E/ }).click()
+    await billing.getByText('Rapport du maître d’hôtel').click()
     await expect(billing.getByText('Service sans accroc')).toBeVisible()
     await expect(billing.getByText('Total TTC')).toBeVisible()
     await billing.getByRole('button', { name: 'Marquer comme facturé' }).click()
@@ -256,13 +265,14 @@ test('flux complet : demande → devis → commande → affectations → jour J 
     const chauffeur = await as(browser, ACCOUNT.chauffeur)
     const from = addDays(today(), 60)
     await chauffeur.goto('/mes-absences')
+    await chauffeur.getByRole('button', { name: 'Nouvelle demande' }).click()
     await chauffeur.getByLabel('Du', { exact: true }).fill(from)
     await chauffeur.getByLabel('Au (inclus)').fill(addDays(from, 2))
     await chauffeur.getByRole('button', { name: 'Envoyer la demande' }).click()
     await toast(chauffeur, 'La demande est enregistrée')
     await expect(chauffeur.getByText('En attente de validation').first()).toBeVisible()
     await rh.goto('/absences')
-    await rh.locator('li', { hasText: 'Luc Janssens' }).filter({ hasText: `${from.slice(8, 10)}/${from.slice(5, 7)}/${from.slice(0, 4)}` }).getByRole('button', { name: 'Valider' }).click()
+    await rh.locator('li', { hasText: 'Luc Janssens' }).filter({ hasText: `${from.slice(8, 10)}/${from.slice(5, 7)}/${from.slice(0, 4)}` }).getByRole('button', { name: /^Valider/ }).click()
     await toast(rh, /est validée/)
     await chauffeur.reload()
     await expect(chauffeur.getByText('Validée').first()).toBeVisible()
@@ -272,10 +282,12 @@ test('flux complet : demande → devis → commande → affectations → jour J 
   // ---------- 9. Achats et bon de commande ----------
   await test.step('le responsable cuisine calcule les achats et génère un bon de commande', async () => {
     const cuisine = await as(browser, ACCOUNT.cuisine)
-    await expect(cuisine.getByText('Calcul impossible')).toBeVisible() // recette incomplète : blocage clair
+    await cuisine.getByRole('tab', { name: /Alertes/ }).click()
+    await expect(cuisine.getByText(/recette incomplète, .* portions non calculées/).first()).toBeVisible() // blocage clair
+    await cuisine.getByRole('tab', { name: 'À acheter' }).click()
     await cuisine.getByRole('button', { name: 'Générer les bons de commande' }).click()
     await confirmDialog(cuisine, 'Générer quand même')
-    await toast(cuisine, /bons? de commande généré/)
+    await toast(cuisine, /bons? de commande créé/)
     await expect(cuisine.getByRole('tab', { name: 'Bons de commande', selected: true })).toBeVisible()
     await cuisine.getByRole('link', { name: /BC-\d{4}-\d{4}/ }).first().click()
     await expect(cuisine.getByRole('heading', { name: /Bon de commande BC-/ })).toBeVisible()
