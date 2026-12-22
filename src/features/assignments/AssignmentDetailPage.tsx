@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Truck, UserPlus, X } from 'lucide-react'
 import { assign, getAssignDetail, removeAssignment, type AssignDetail } from '../../data/assignments'
 import { ApiError } from '../../data/http'
-import { ASSIGN_ROLE_LABELS, missingText, type AssignRole, type Conflict } from '../../domain/assignments'
+import { ASSIGN_ROLE_LABELS, isFirmConflict, missingText, type AssignRole, type Conflict } from '../../domain/assignments'
 import { formatTime, formatWeekdayShort } from '../../domain/format'
 import { eventPath, FIELD_SUBTYPE_LABELS, type FieldSubtype } from '../../domain/roles'
 import { Alert, Button, Card, ConfirmModal, Disclosure, EmptyState, Input, Modal, PageHeader, Search, Tabs, buttonClass, matches, usePaged, useToast } from '../../ui'
@@ -14,7 +14,8 @@ type Post = AssignRole | 'vehicule'
 type Row = { key: string; id: string; name: string; detail: string; conflicts: Conflict[]; body: { userId?: string; vehicleId?: string; roleOnEvent?: AssignRole } }
 
 // US7 : affecter une équipe. En tête, ce qui manque ; un onglet par poste, ouvert sur le premier qui manque ; les disponibles
-// d'abord, les indisponibles repliés avec leur raison. Le CEO seul peut forcer un conflit, avec un motif tracé.
+// d'abord, les indisponibles repliés avec leur raison. Un congé validé bloque pour tout le monde (6.2) ; le CEO seul peut forcer un
+// autre conflit, avec un motif tracé.
 export function AssignmentDetailPage() {
   const { id = '' } = useParams()
   const toast = useToast()
@@ -80,13 +81,14 @@ export function AssignmentDetailPage() {
     if (l) return `${l.assigned}/${l.required}`
     return String(data.assigned.filter((a) => a.role === k).length)
   }
-  const POSTS: { id: Post; label: string }[] = [{ id: 'serveur', label: 'Serveurs' }, { id: 'cuisinier', label: 'Cuisiniers' }, { id: 'chauffeur', label: 'Chauffeurs' }, { id: 'vehicule', label: 'Véhicules' }, { id: 'maitre_hotel', label: 'Maîtres d’hôtel' }]
+  const POSTS: { id: Post; label: string }[] = [{ id: 'serveur', label: 'Serveurs' }, { id: 'chauffeur', label: 'Chauffeurs' }, { id: 'vehicule', label: 'Véhicules' }, { id: 'maitre_hotel', label: 'Maîtres d’hôtel' }]
 
   return (
     <div className="space-y-5">
       <Link to="/affectations" className="inline-flex min-h-11 items-center gap-2 font-semibold text-accent-ink"><ArrowLeft className="h-5 w-5" aria-hidden /> Affectations</Link>
       <PageHeader title={e.title} text={`${formatWeekdayShort(e.eventDate)}, ${formatTime(e.startTime)} – ${formatTime(e.endTime)} · ${e.guestCount} personnes · ${e.reference}`}>
         <Link to={eventPath(profile.role, e.id)} className={buttonClass('secondary')}>Voir l’événement</Link>
+        <Link to={`/planning-semaine?jour=${e.eventDate}`} className={buttonClass('secondary')}>Heures de l’équipe</Link>
       </PageHeader>
 
       <Alert tone={tone} title={missing ? `Il manque ${missing}` : 'L’équipe est complète'} />
@@ -99,7 +101,7 @@ export function AssignmentDetailPage() {
               const role = a.role ? ASSIGN_ROLE_LABELS[a.role].toLowerCase() : 'véhicule'
               return (
                 <li key={a.id} className="inline-flex items-center gap-1 rounded-ui border border-control bg-stripe pl-3">
-                  <span><strong>{label}</strong>, {role}{a.forcedReason && <span className="text-warn"> · conflit forcé : {a.forcedReason}</span>}</span>
+                  <span><strong>{label}</strong>, {role}{a.hours && ` de ${formatTime(a.hours.start)} à ${formatTime(a.hours.end)}`}{a.forcedReason && <span className="text-warn"> · conflit forcé : {a.forcedReason}</span>}</span>
                   <button type="button" aria-label={`Retirer ${label}`} onClick={() => setToRemove({ id: a.id, label })} className="inline-flex h-11 w-11 items-center justify-center rounded-ui hover:bg-accent-soft"><X className="h-5 w-5" aria-hidden /></button>
                 </li>
               )
@@ -130,7 +132,7 @@ export function AssignmentDetailPage() {
             {taken.map((r) => (
               <li key={r.key} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0"><p className="font-semibold">{r.name}</p>{r.conflicts.map((c) => <p key={c.message}>{c.message}</p>)}</div>
-                {isCeo && <Button aria-label={`Forcer l’affectation de ${r.name}`} onClick={() => { setReason(''); setToForce(r) }}>Forcer…</Button>}
+                {isCeo && !r.conflicts.some(isFirmConflict) && <Button aria-label={`Forcer l’affectation de ${r.name}`} onClick={() => { setReason(''); setToForce(r) }}>Forcer…</Button>}
               </li>
             ))}
           </ul>

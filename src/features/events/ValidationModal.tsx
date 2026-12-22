@@ -48,7 +48,7 @@ export function ValidationModal({ eventId, open, onClose, onValidated }: { event
     <Modal open={open} wide title="Valider la commande" onClose={onClose}>
       {!checks ? <p>Contrôle en cours…</p> : (
         <div className="space-y-5">
-          {checks.ok ? <Alert tone="ok" title="Tous les contrôles sont réussis">Le dossier passera au statut Commandé et les équipes recevront leurs propositions.</Alert>
+          {checks.ok ? <Alert tone="ok" title="Tous les contrôles sont réussis">Le dossier passera au statut Commandé : la cuisine, les RH et la logistique le verront aussitôt.</Alert>
             : <p className="text-lg font-semibold">La commande ne peut pas encore être validée :</p>}
           {others.map((b) => (
             <Alert key={b.check} tone="danger" title={b.reason}>

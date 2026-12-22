@@ -14,7 +14,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  if (!loading && profile) return <Navigate to={homePath(profile.role)} replace />
+  if (!loading && profile) return <Navigate to={homePath(profile.role, profile.fieldSubtype)} replace />
 
   const login = async (e: string, p: string) => {
     setSubmitting(true)

@@ -12,34 +12,43 @@ export const WELCOME = {
 }
 
 export const SECTION_TEXTS: Partial<Record<ModuleId, string>> = {
-  tableau_de_bord: 'Votre page d’accueil. Ce qui demande une décision est en haut, puis les événements jour par jour et le chiffre d’affaires.',
-  suivi: 'Tous les événements des 14 prochains jours. Vous voyez d’un coup d’œil lesquels sont prêts et ce qui manque aux autres.',
-  modifications: 'Les modifications de commande qui attendent un accord. Vous acceptez, ou vous refusez avec un motif.',
-  dossiers: 'Chaque client et sa commande : la demande, le menu, l’équipe, le matériel et le devis, dans un seul écran.',
-  catalogue: 'Les plats et les boissons, avec leur prix de vente et leur prix minimum.',
-  a_facturer: 'Les événements terminés à facturer, et les factures déjà émises.',
-  rapports: 'Ce que les maîtres d’hôtel racontent après chaque événement. Les incidents sont signalés.',
-  planning: 'Vos événements : l’heure, le lieu et l’itinéraire. Touchez une carte pour voir le détail.',
+  tableau_de_bord: 'Votre page d’accueil : le chiffre d’affaires, puis ce qui demande une décision, puis les événements jour par jour.',
+  suivi: 'Votre page d’accueil. Tous les événements des 14 prochains jours : lesquels sont prêts, et ce qui manque aux autres.',
+  departs: 'Les livraisons du jour. Avant chaque départ, deux listes se cochent : la cuisine et le matériel.',
+  modifications: 'Les prix sous le minimum et les modifications tardives attendent votre accord. Vous acceptez, ou vous refusez avec un motif.',
+  dossiers: 'Chaque client et sa commande, de la prospection à la clôture : la demande, le devis et les ressources.',
+  catalogue: 'Les plats et les boissons, avec leurs prix et l’historique des changements.',
+  a_facturer: 'La facture se crée toute seule quand un événement est clôturé. Vous la vérifiez, vous l’exportez, vous la transmettez.',
+  rapports: 'Ce que les maîtres d’hôtel racontent après chaque événement, avec les photos et les incidents.',
+  planning: 'Vos heures, le lieu et l’itinéraire. Touchez une carte pour voir le détail.',
   mes_evenements: 'Les événements que vous dirigez. Le jour J, vous les démarrez et vous écrivez le rapport ici.',
-  affectations: 'Qui travaille où. Choisissez un événement : l’écran montre d’abord ce qui manque.',
-  planning_semaine: 'La semaine de toute l’équipe, jour par jour.',
-  absences_rh: 'Les demandes d’absence à accepter ou à refuser.',
+  affectations: 'Qui travaille sur quel événement. Choisissez un événement : l’écran montre d’abord ce qui manque.',
+  planning_semaine: 'La semaine jour par jour. « Équipe et heures » montre qui fait quoi, et vous y encodez les heures de chacun.',
+  absences_rh: 'Les demandes d’absence à accepter ou à refuser. Un congé validé bloque les affectations.',
+  materiel: 'Le matériel à préparer chaque jour, et ce qui manque en stock.',
   mes_absences: 'Vos demandes de congé, avec leur réponse.',
-  cuisine: 'Tous les plats à produire aujourd’hui. Un seul toucher quand c’est fait, et tout le monde le voit.',
-  achats: 'Ce qu’il faut préparer et acheter pour les prochains jours, calculé d’après les commandes.',
-  reglages: 'Les délais, les seuils et les règles de calcul. Vous pouvez aussi déléguer l’accord des modifications.',
+  cuisine: 'Les plats à préparer, jour par jour : la quantité, et l’heure à laquelle ils doivent être prêts.',
+  achats: 'Ce qu’il faut produire et acheter pour les prochains jours, calculé d’après les commandes.',
+  reglages: 'Les délais de l’entreprise : modification d’une commande, départ de la cuisine, relance d’un client.',
 }
 
 // Quand une même section sert autrement à un rôle.
 export const ROLE_TEXTS: Partial<Record<Role, Partial<Record<ModuleId, string>>>> = {
-  commercial: { dossiers: 'Votre page d’accueil. Chaque client et sa commande dans un seul écran, du premier appel au devis accepté.' },
-  responsable_cuisine: { suivi: 'L’avancement de chaque événement. Vous y validez l’heure à laquelle la cuisine doit être prête.' },
-  responsable_evenementiel: {
-    cuisine: 'L’avancement de la cuisine en direct : ce qui est fait et ce qui reste à produire aujourd’hui.',
-    modifications: 'Les modifications demandées sur les commandes. Vous pouvez décider si le CEO vous a délégué ce droit.',
+  commercial: { dossiers: 'Votre page d’accueil. Chaque client et sa commande, du premier contact à la commande. Les clients à relancer sont signalés.' },
+  responsable_cuisine: {
+    achats: 'Votre page d’accueil : ce qu’il faut produire et acheter pour les prochains jours, calculé d’après les commandes.',
+    departs: 'Avant chaque départ, vous cochez les plats prêts. Une liste incomplète déclenche un avertissement.',
   },
-  rh_logistique: { rapports: 'Les rapports des maîtres d’hôtel après chaque événement.' },
+  responsable_evenementiel: { departs: 'Les livraisons du jour. Vous pouvez aussi vérifier la liste de la cuisine avant le départ.' },
+  rh_logistique: {
+    departs: 'Avant chaque départ, vous cochez le matériel chargé. Une liste incomplète déclenche un avertissement.',
+    rapports: 'Les incidents qui vous concernent : livraison, matériel et personnel.',
+  },
+  maitre_hotel: { rapports: 'Les rapports de vos événements, avec leurs photos et leurs incidents.' },
 }
+
+// Le chauffeur a une tournée, pas des événements.
+export const DRIVER_PLANNING = 'Votre tournée du jour : chaque livraison dans l’ordre, avec l’adresse, le contact et l’itinéraire.'
 
 export const COMMON_STEPS = [
   { id: 'notifications', title: 'Notifications', text: 'La cloche vous prévient quand quelque chose change sur un événement qui vous concerne.' },

@@ -19,6 +19,7 @@ export type Sheet = {
   menu: { label: string; quantity: number; unit: string }[]
   staff: { name: string; role: AssignRole }[]
   vehicles: { name: string; plate: string }[]
+  departure: { time: string | null; departedAt: string | null; note: string | null } // 6.8
   actions: { canStart: boolean; canClose: boolean; assignedMaitreHotel: boolean }
 }
 

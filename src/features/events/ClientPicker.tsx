@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Search, UserPlus } from 'lucide-react'
 import { ApiError } from '../../data/http'
 import { createClientRecord, searchClients, type Client } from '../../data/clients'
+import { CLIENT_SOURCES, CLIENT_SOURCE_LABELS, type ClientSource } from '../../domain/clientSources'
 import { isValidEmail } from '../../domain/eventRules'
-import { Button, Input, useToast } from '../../ui'
+import { Button, Input, Select, useToast } from '../../ui'
 
 type Props = {
   selected: Client | null
@@ -12,7 +13,7 @@ type Props = {
   disabled?: boolean
 }
 
-const blank = { lastName: '', firstName: '', company: '', phone: '', email: '' }
+const blank = { lastName: '', firstName: '', company: '', phone: '', email: '', source: '' }
 
 // US12-1 : retrouver un client existant ou en créer un, sans le retaper à chaque dossier.
 export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
@@ -49,6 +50,7 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
         company: form.company.trim() || null,
         phone: form.phone.trim() || null,
         email: form.email.trim() || null,
+        source: (form.source || null) as ClientSource | null,
       })
       toast.success('Le nouveau client a été enregistré.')
       setCreating(false)
@@ -65,7 +67,8 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
     return (
       <div className={`flex flex-wrap items-center justify-between gap-3 rounded-ui border-2 p-4 ${missing ? 'border-warn-line' : 'border-line'}`}>
         <div><p className="text-lg font-semibold">{selected.firstName} {selected.lastName}{selected.company ? `, ${selected.company}` : ''}</p>
-        <p>{[selected.phone, selected.email].filter(Boolean).join(' · ') || 'Pas de coordonnées enregistrées'}</p></div>
+        <p>{[selected.phone, selected.email].filter(Boolean).join(' · ') || 'Pas de coordonnées enregistrées'}</p>
+        {selected.source && <p className="text-sm">Nous a connus par : {CLIENT_SOURCE_LABELS[selected.source]}</p>}</div>
         {!disabled && <Button onClick={() => onSelect(null)}>Choisir un autre client</Button>}
       </div>
     )
@@ -80,6 +83,10 @@ export function ClientPicker({ selected, onSelect, missing, disabled }: Props) {
           <Input label="Société" hint="Facultatif" value={form.company} onChange={set('company')} />
           <Input label="Téléphone" type="tel" value={form.phone} onChange={set('phone')} />
           <Input label="Adresse e-mail" type="email" value={form.email} onChange={set('email')} error={errors.email} />
+          <Select label="Comment nous a-t-il connus ?" value={form.source} onChange={set('source')}>
+            <option value="">Non renseigné</option>
+            {CLIENT_SOURCES.map((o) => <option key={o} value={o}>{CLIENT_SOURCE_LABELS[o]}</option>)}
+          </Select>
         </div>
         <div className="flex flex-wrap gap-3">
           <Button onClick={() => void saveNew()} loading={saving}>Enregistrer ce client</Button>

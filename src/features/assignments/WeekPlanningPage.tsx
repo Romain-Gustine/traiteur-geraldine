@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getWeekPlanning, type WeekDay } from '../../data/assignments'
 import { ASSIGN_ROLE_LABELS, missingText } from '../../domain/assignments'
@@ -7,14 +7,22 @@ import { addDays, mondayOf } from '../../domain/dates'
 import { formatDate, formatTime, formatWeekdayShort, todayIso } from '../../domain/format'
 import { Badge, Button, Disclosure, EmptyState, PageHeader, Tabs, buttonClass, useToast } from '../../ui'
 import { missingTone } from './AssignmentsPage'
+import { TeamDay } from './TeamDay'
 
-// US7-6 : la semaine de l'équipe, un jour à la fois. Le détail des personnes s'ouvre événement par événement.
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+// US7-6 et 6.2 : la semaine, un jour à la fois. Deux regards : les événements du jour, ou les personnes et leurs heures.
 export function WeekPlanningPage() {
   const toast = useToast()
   const today = todayIso()
-  const [start, setStart] = useState(mondayOf(today))
+  const [params] = useSearchParams()
+  const asked = params.get('jour')
+  const week = params.get('semaine')
+  const first = asked && DAY.test(asked) ? asked : week && DAY.test(week) && week !== mondayOf(today) ? week : today
+  const [start, setStart] = useState(mondayOf(first))
   const [days, setDays] = useState<WeekDay[] | null>(null)
-  const [day, setDay] = useState(today)
+  const [day, setDay] = useState(first)
+  const [view, setView] = useState<'evenements' | 'equipe'>(asked ? 'equipe' : 'evenements')
 
   useEffect(() => {
     getWeekPlanning(start).then((r) => {
@@ -37,7 +45,8 @@ export function WeekPlanningPage() {
       {days === null ? <p>Chargement…</p> : days.length === 0 ? <EmptyState title="Planning indisponible" text="Réessayez dans un instant." /> : (
         <>
           <Tabs label="Jour" value={day} onChange={setDay} tabs={days.map((d) => ({ id: d.date, label: d.date === today ? 'Aujourd’hui' : formatWeekdayShort(d.date), count: d.events.length, tone: d.events.some((e) => !e.complete && missingTone(e) !== 'info') ? 'warn' as const : undefined }))} />
-          {events.length === 0 ? <EmptyState title="Aucun événement ce jour" /> : (
+          <Tabs label="Affichage" value={view} onChange={setView} tabs={[{ id: 'evenements', label: 'Événements' }, { id: 'equipe', label: 'Équipe et heures' }]} />
+          {view === 'equipe' ? <TeamDay key={day} day={day} /> : events.length === 0 ? <EmptyState title="Aucun événement ce jour" /> : (
             <ul className="space-y-3">
               {events.map((e) => (
                 <li key={e.id}>

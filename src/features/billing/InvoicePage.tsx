@@ -1,47 +1,34 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, FileCheck2, Printer } from 'lucide-react'
+import { ArrowLeft, Download, Printer, Send } from 'lucide-react'
 import { ApiError } from '../../data/http'
-import { exportOneUrl, getInvoice, issueInvoice, listIssued, type InvoiceView } from '../../data/invoices'
+import { exportOneUrl, getInvoice, markInvoiceSent, type InvoiceView } from '../../data/invoices'
 import { formatDate, formatEuro, formatQuantity } from '../../domain/format'
-import { Alert, Badge, Button, ConfirmModal, Disclosure, PageHeader, buttonClass, useToast } from '../../ui'
-import { ReportView } from '../reports/ReportSection'
+import { Alert, Badge, Button, PageHeader, buttonClass, useToast } from '../../ui'
 
-// US8 : facture préremplie (quantités et prix finaux, TVA par catégorie), rapport d'événement consultable avant l'émission,
-// « Marquer comme facturé », export CSV et vue imprimable. Le numéro est attribué par le serveur.
+// US8 et 6.3 : facture générée automatiquement à la clôture (détail, TVA, total TTC). Ici on la relit, on l'imprime, on l'exporte,
+// puis on indique qu'elle est transmise au client.
 export function InvoicePage() {
   const { eventId = '' } = useParams()
   const toast = useToast()
   const [inv, setInv] = useState<InvoiceView | null | undefined>(undefined)
-  const [invoiceId, setInvoiceId] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    try {
-      const v = await getInvoice(eventId)
-      setInv(v)
-      if (v.issued) setInvoiceId((await listIssued()).find((i) => i.eventId === eventId)?.id ?? null)
-    } catch {
-      setInv(null)
-    }
-  }, [eventId])
+  const load = useCallback(() => getInvoice(eventId).then(setInv).catch(() => setInv(null)), [eventId])
   useEffect(() => {
     void load()
   }, [load])
 
-  if (inv === undefined) return <p className="text-muted">Chargement…</p>
-  if (inv === null) return <p>Cette facture est introuvable : seul un dossier clôturé peut être facturé. <Link className="text-accent-ink underline" to="/a-facturer">Retour à la liste</Link></p>
+  if (inv === undefined) return <p>Chargement…</p>
+  if (inv === null) return <p>Cette facture n’existe pas encore : elle est générée à la clôture du dossier. <Link className="text-accent-ink underline" to="/a-facturer">Retour à la liste</Link></p>
 
-  const issue = async () => {
-    setConfirm(false)
+  const send = async () => {
     setBusy(true)
     try {
-      const r = await issueInvoice(eventId)
-      toast.success(`Le dossier est marqué comme facturé : facture ${r.number}.`)
+      await markInvoiceSent(eventId)
+      toast.success(`La facture ${inv.number} est marquée comme transmise.`)
       await load()
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'La facture n’a pas pu être émise. Réessayez.')
+      toast.error(e instanceof ApiError ? e.message : 'L’enregistrement a échoué. Réessayez.')
     } finally {
       setBusy(false)
     }
@@ -49,23 +36,14 @@ export function InvoicePage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/a-facturer" className="inline-flex min-h-11 items-center gap-2 text-accent-ink print:hidden"><ArrowLeft className="h-5 w-5" aria-hidden /> Facturation</Link>
-
-      <PageHeader title={inv.issued ? `Facture ${inv.number}` : 'Facture à émettre'}>
-        <Badge tone={inv.issued ? 'ok' : 'warn'}>{inv.issued ? 'Facturé' : 'À facturer'}</Badge>
-        {inv.issued && invoiceId && <a href={exportOneUrl(invoiceId)} download className={buttonClass('secondary')}><Download className="h-5 w-5" aria-hidden /> Exporter en CSV</a>}
+      <Link to="/a-facturer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-accent-ink print:hidden"><ArrowLeft className="h-5 w-5" aria-hidden /> Facturation</Link>
+      <PageHeader title={`Facture ${inv.number}`}>
+        <Badge tone={inv.sentAt ? 'ok' : 'warn'}>{inv.sentAt ? 'Transmise au client' : 'À transmettre'}</Badge>
+        <a href={exportOneUrl(inv.id)} download className={buttonClass('secondary')}><Download className="h-5 w-5" aria-hidden /> Exporter en CSV</a>
         <Button icon={<Printer className="h-5 w-5" aria-hidden />} onClick={() => window.print()}>Imprimer</Button>
-        {!inv.issued && <Button variant="primary" icon={<FileCheck2 className="h-5 w-5" aria-hidden />} loading={busy} onClick={() => setConfirm(true)}>Marquer comme facturé</Button>}
+        {!inv.sentAt && <Button variant="primary" icon={<Send className="h-5 w-5" aria-hidden />} loading={busy} onClick={() => void send()}>Marquer comme transmise</Button>}
       </PageHeader>
-
-      {/* Rapport d'événement (US2) : à lire avant d'émettre la facture. Un écart ou un incident se voit sans l'ouvrir. */}
-      <div className="print:hidden">
-        {inv.report ? (
-          <Disclosure summary={<span className="flex flex-wrap items-center justify-between gap-3">Rapport du maître d’hôtel {(inv.report.gaps || inv.report.incidents) && <Badge tone="warn">{inv.report.gaps ? 'Écart constaté : à lire' : 'Incident signalé'}</Badge>}</span>}>
-            <ReportView r={{ course: inv.report.course ?? '', incidents: inv.report.incidents ?? '', clientRemarks: inv.report.clientRemarks ?? '', gaps: inv.report.gaps ?? '', author: inv.report.author, sentAt: inv.report.sentAt }} />
-          </Disclosure>
-        ) : <Alert tone="warn" title="Aucun rapport du maître d’hôtel">Vous pouvez tout de même facturer.</Alert>}
-      </div>
+      <Alert tone={inv.reportReceived ? 'ok' : 'info'} className="print:hidden" title={inv.reportReceived ? 'Rapport du maître d’hôtel reçu' : 'Rapport du maître d’hôtel pas encore reçu'} />
 
       <article className="rounded-ui border border-line bg-surface p-6 shadow-soft print:border-0 print:p-0 print:shadow-none">
         <header className="flex flex-wrap justify-between gap-6 border-b border-line pb-4">
@@ -74,8 +52,8 @@ export function InvoicePage() {
             <p className="text-sm">Exemple fictif</p>
           </div>
           <div className="tabular-nums sm:text-right">
-            <p className="font-semibold">{inv.issued ? `Facture ${inv.number}` : 'Projet de facture'}</p>
-            <p className="text-sm">{inv.issuedOn ? `Émise le ${formatDate(inv.issuedOn)}` : 'Pas encore émise'}</p>
+            <p className="font-semibold">Facture {inv.number}</p>
+            <p className="text-sm">Émise le {formatDate(inv.issuedOn)}</p>
             <p className="text-sm">Événement {inv.event.reference} du {formatDate(inv.event.eventDate)}</p>
           </div>
         </header>
@@ -123,14 +101,6 @@ export function InvoicePage() {
         </dl>
       </article>
 
-      <ConfirmModal
-        open={confirm}
-        title="Marquer ce dossier comme facturé ?"
-        message="Un numéro de facture sera attribué et les lignes seront figées. Le dossier quittera la liste « À facturer »."
-        confirmLabel="Marquer comme facturé"
-        onConfirm={issue}
-        onCancel={() => setConfirm(false)}
-      />
     </div>
   )
 }

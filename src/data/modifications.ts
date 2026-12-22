@@ -3,11 +3,10 @@ import { ApiError, api } from './http'
 
 export type ModificationInfo = {
   mode: ModificationMode
-  daysBefore: number
-  deadlineDays: number
+  past: boolean
+  hoursBefore: number
+  deadlineHours: number
   explanation: string
-  smallGuestsMax: number
-  smallMaterialMax: number
   pending: { id: string; lines: string[]; requestedBy: string; requestedAt: string }[]
   warnings: string[] // dépassement de ressources (US6-4), jamais bloquant
   forced: { justification: string; at: string; by: string } | null
@@ -41,8 +40,6 @@ export type ChangeRequest = {
   decidedBy: string | null
   decidedAt: string | null
   decisionReason: string | null
-  needsCeo: boolean // un prix passe sous le minimum : seul le CEO décide
-  canDecide: boolean
 }
 
 export const listChangeRequests = (all = false) => api<ChangeRequest[]>('GET', `/changes${all ? '?status=toutes' : ''}`)

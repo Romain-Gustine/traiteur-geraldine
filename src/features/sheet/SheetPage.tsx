@@ -5,19 +5,14 @@ import { ApiError } from '../../data/http'
 import { closeEvent, getSheet, startEvent, type Sheet } from '../../data/sheets'
 import { ASSIGN_ROLE_LABELS } from '../../domain/assignments'
 import { routeUrl } from '../../domain/eventTitle'
-import { formatQuantity, formatTime, formatWeekdayShort } from '../../domain/format'
-import { PROPOSAL_DOMAINS } from '../../domain/proposals'
+import { formatClock, formatQuantity, formatTime, formatWeekdayShort } from '../../domain/format'
 import { REPORT_READERS } from '../../domain/reports'
 import { Alert, Button, Card, ConfirmModal, Disclosure, StatusBadge, Tabs, buttonClass, useToast, type Tab } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
-import { ChecklistCard } from '../ops/ChecklistCard'
-import { NotesList } from '../ops/NotesList'
-import { ProposalCard } from '../ops/ProposalCard'
-import { useOps } from '../ops/useOps'
 import { contactText, phoneOf } from '../planning/TourList'
 import { ReportSection } from '../reports/ReportSection'
 
-type Section = 'proposition' | 'menu' | 'equipe' | 'controles' | 'rapport'
+type Section = 'menu' | 'equipe' | 'rapport'
 
 function MenuList({ sheet }: { sheet: Sheet }) {
   if (sheet.menu.length === 0) return <p>Le menu n’est pas encore détaillé.</p>
@@ -39,7 +34,8 @@ function Team({ sheet }: { sheet: Sheet }) {
 }
 
 // US1 : fiche d'un événement, sans aucun prix. L'essentiel (heure, lieu, itinéraire, contact) tient sans défiler sur téléphone.
-// Terrain : le reste se déplie. Bureau : des onglets, avec la proposition à valider pour les équipes concernées (6.5).
+// Terrain : le reste se déplie. Bureau et maître d'hôtel : des onglets. La fiche se met à jour seule : une modification du bureau y
+// apparaît sans recharger la page.
 export function SheetPage() {
   const { id = '' } = useParams()
   const toast = useToast()
@@ -48,12 +44,13 @@ export function SheetPage() {
   const [confirm, setConfirm] = useState<'start' | 'close' | null>(null)
   const [busy, setBusy] = useState(false)
   const [section, setSection] = useState<Section | null>(null)
-  const { ops, setOps, reload } = useOps(id)
 
   const load = useCallback(() => getSheet(id).then(setSheet).catch(() => setSheet(null)), [id])
   useEffect(() => {
     void load()
-  }, [load])
+    const timer = setInterval(() => document.visibilityState === 'visible' && void getSheet(id).then(setSheet).catch(() => undefined), 10_000)
+    return () => clearInterval(timer)
+  }, [id, load])
 
   if (sheet === undefined) return <p>Chargement…</p>
   if (sheet === null || !profile) return <p>Cette fiche est introuvable ou ne vous est pas accessible. <Link className="text-accent-ink underline" to="/">Retour à l’accueil</Link></p>
@@ -63,7 +60,7 @@ export function SheetPage() {
     setBusy(true)
     try {
       await (kind === 'start' ? startEvent(id) : closeEvent(id))
-      toast.success(kind === 'start' ? 'L’événement est démarré.' : 'L’événement est clôturé. Il est prêt à être facturé.')
+      toast.success(kind === 'start' ? 'L’événement est démarré.' : 'L’événement est clôturé. La facture est générée.')
       await load()
       if (kind === 'start' && sheet.actions.assignedMaitreHotel) setSection('rapport')
     } catch (e) {
@@ -75,19 +72,14 @@ export function SheetPage() {
 
   const isField = profile.role === 'employe_terrain'
   const canSeeFull = profile.role === 'admin_ceo' || profile.role === 'commercial'
-  const back = { maitre_hotel: ['/mes-evenements', 'Mes événements'], employe_terrain: ['/planning', 'Mon planning'], rh_logistique: ['/affectations', 'Affectations'], responsable_evenementiel: ['/suivi', 'Suivi des événements'], responsable_cuisine: ['/suivi', 'Suivi des événements'], facturation: ['/a-facturer', 'Facturation'], admin_ceo: ['/dossiers', 'Dossiers'], commercial: ['/dossiers', 'Dossiers'] }[profile.role]
+  const back = { maitre_hotel: ['/mes-evenements', 'Mes événements'], employe_terrain: ['/planning', 'Mon planning'], rh_logistique: ['/affectations', 'Affectations'], responsable_evenementiel: ['/suivi', 'Suivi des événements'], responsable_cuisine: ['/achats', 'Production et achats'], facturation: ['/a-facturer', 'Facturation'], admin_ceo: ['/dossiers', 'Dossiers'], commercial: ['/dossiers', 'Dossiers'] }[profile.role]
   const phone = phoneOf(sheet.onsiteContact)
-  const open = sheet.status === 'commande' || sheet.status === 'en_cours'
+  const day = `${formatWeekdayShort(sheet.eventDate)}/${sheet.eventDate.slice(0, 4)}`
   const running = sheet.status === 'en_cours' || sheet.status === 'cloture'
-  const mine = (ops?.proposals && open ? PROPOSAL_DOMAINS.filter((d) => ops.proposals![d].canValidate) : [])
-  const toValidate = mine.filter((d) => ops!.proposals![d].status !== 'validee').length
-  const reads = (REPORT_READERS as readonly string[]).includes(profile.role) || sheet.actions.assignedMaitreHotel
-  const checks = ops?.checklists ?? []
+  const reads = REPORT_READERS.includes(profile.role) || profile.role === 'rh_logistique' || sheet.actions.assignedMaitreHotel
   const tabs: Tab<Section>[] = [
-    ...(mine.length > 0 ? [{ id: 'proposition' as const, label: toValidate > 0 ? 'À valider' : 'Proposition', count: toValidate > 0 ? toValidate : undefined }] : []),
     { id: 'menu', label: 'Menu' },
     { id: 'equipe', label: 'Équipe' },
-    ...(open && checks.length > 0 ? [{ id: 'controles' as const, label: 'Avant départ', tone: ops?.warning ? 'warn' as const : undefined }] : []),
     ...(running && reads ? [{ id: 'rapport' as const, label: 'Rapport' }] : []),
   ]
   const active = tabs.find((t) => t.id === section)?.id ?? tabs[0].id
@@ -112,8 +104,9 @@ export function SheetPage() {
       <Card>
         <div className="grid gap-x-8 gap-y-3 lg:grid-cols-[auto_1fr]">
           <div>
-            <p className="text-lg font-semibold">{formatWeekdayShort(sheet.eventDate)}/{sheet.eventDate.slice(0, 4)}</p>
+            <p className="text-lg font-semibold">{day}</p>
             <p className="flex items-center gap-2 text-3xl font-semibold tabular-nums"><Clock3 className="h-7 w-7" aria-hidden /> {formatTime(sheet.startTime)} – {formatTime(sheet.endTime)}</p>
+            {!isField && <p className="mt-1">{sheet.departure.departedAt ? `Livraison partie à ${formatClock(sheet.departure.departedAt)}` : `Départ de la cuisine à ${formatTime(sheet.departure.time)}`}</p>}
             <p className="mt-1 flex items-center gap-2 text-lg"><Users className="h-6 w-6" aria-hidden /> {sheet.guestCount} personnes</p>
           </div>
           <div className="space-y-2 text-lg lg:border-l lg:border-line lg:pl-8">
@@ -128,12 +121,10 @@ export function SheetPage() {
         {sheet.notes && <p className="mt-4 flex items-start gap-2 border-t border-line pt-3 text-lg"><StickyNote className="mt-0.5 h-6 w-6 shrink-0" aria-hidden /> {sheet.notes}</p>}
       </Card>
 
-      {ops && <NotesList unreadOnly notes={ops.notes} onChange={() => void reload()} />}
-      {ops?.warning && !isField && active !== 'controles' && <Alert tone="warn" title={ops.warning} />}
+      {sheet.departure.note && !isField && <Alert tone="warn" title={`Livraison partie avec une ${sheet.departure.note.charAt(0).toLowerCase()}${sheet.departure.note.slice(1)}`} />}
 
       {isField ? (
         <>
-          {open && checks.filter((l) => l.canCheck && l.total > 0).map((l) => <ChecklistCard key={l.id} eventId={id} list={l} onChange={setOps} />)}
           <Disclosure summary="Menu"><MenuList sheet={sheet} /></Disclosure>
           <Disclosure summary="Équipe"><Team sheet={sheet} /></Disclosure>
         </>
@@ -142,17 +133,15 @@ export function SheetPage() {
           <Tabs label="Sections de la fiche" value={active} onChange={setSection} tabs={tabs} />
           {/* À l'impression, le menu et l'équipe sortent toujours, quel que soit l'onglet ouvert. */}
           <div className="space-y-5">
-            {active === 'proposition' && mine.map((d, i) => <div key={d} className="print:hidden"><ProposalCard eventId={id} domain={d} proposals={ops!.proposals!} guestCount={sheet.guestCount} onChange={setOps} primary={i === 0 && !primaryAction} /></div>)}
             <Card title="Menu" className={active === 'menu' ? '' : 'hidden print:block'}><MenuList sheet={sheet} /></Card>
             <Card title="Équipe" className={active === 'equipe' ? '' : 'hidden print:block'}><Team sheet={sheet} /></Card>
-            {active === 'controles' && <div className="grid items-start gap-5 xl:grid-cols-2">{checks.map((l) => <ChecklistCard key={l.id} eventId={id} list={l} onChange={setOps} />)}</div>}
             {active === 'rapport' && <ReportSection eventId={sheet.id} status={sheet.status} assignedMaitreHotel={sheet.actions.assignedMaitreHotel} />}
           </div>
         </>
       )}
 
-      <ConfirmModal open={confirm === 'start'} title="Démarrer l’événement ?" message={`Le statut passera à « En cours ». À utiliser le jour J, à l’arrivée de l’équipe sur place.${ops?.warning ? ` Attention : ${ops.warning.charAt(0).toLowerCase()}${ops.warning.slice(1)}` : ''}`} confirmLabel="Démarrer l’événement" onConfirm={() => void act('start')} onCancel={() => setConfirm(null)} />
-      <ConfirmModal open={confirm === 'close'} title="Clôturer l’événement ?" message="Le statut passera à « Clôturé » et le dossier sera transmis à la facturation. Cette action ne peut pas être annulée." confirmLabel="Clôturer l’événement" onConfirm={() => void act('close')} onCancel={() => setConfirm(null)} />
+      <ConfirmModal open={confirm === 'start'} title="Démarrer l’événement ?" message={`Le statut passera à « En cours ». À utiliser le jour J, à l’arrivée de l’équipe sur place.${sheet.departure.note ? ` Attention : livraison partie avec une ${sheet.departure.note.charAt(0).toLowerCase()}${sheet.departure.note.slice(1)}.` : ''}`} confirmLabel="Démarrer l’événement" onConfirm={() => void act('start')} onCancel={() => setConfirm(null)} />
+      <ConfirmModal open={confirm === 'close'} title="Clôturer l’événement ?" message="Le statut passera à « Clôturé » et la facture sera générée automatiquement. Cette action ne peut pas être annulée." confirmLabel="Clôturer l’événement" onConfirm={() => void act('close')} onCancel={() => setConfirm(null)} />
     </div>
   )
 }

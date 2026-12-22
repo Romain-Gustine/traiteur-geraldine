@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { ApiError } from '../../data/http'
 import { grantOverride, requestOverride, revokeOverride, type QuoteLine } from '../../data/quoteLines'
 import { formatDateTime, formatEuro } from '../../domain/format'
-import { isOffered } from '../../domain/margin'
+import { OVERRIDE_KINDS, OVERRIDE_KIND_LABELS, type OverrideKind } from '../../domain/pricing'
 import type { Role } from '../../domain/roles'
-import { Alert, Button, Modal, Textarea, useToast } from '../../ui'
+import { Alert, Button, Modal, Select, Textarea, useToast } from '../../ui'
 
-// US4B-2 / US4B-3 / 6.6 : dérogation PAR LIGNE (prix sous le minimum, ou ligne offerte). Demandée par le commercial, accordée
-// par le CEO. Rien n'est affiché pour une ligne conforme. Les droits réels sont contrôlés par le serveur.
-export function PriceNotice({ line, role, readOnly, onChanged }: { line: QuoteLine; role: Role; readOnly: boolean; onChanged: () => void }) {
+// US4B-2 / US4B-3 / 6.3 : dérogation de prix, directement sous la ligne du devis. Le commercial la demande avec sa raison et un
+// motif ; le CEO seul l'accorde. Rien n'est affiché pour une ligne conforme. Les droits réels sont contrôlés par le serveur.
+export function PriceNotice({ line, customer, role, readOnly, onChanged }: { line: QuoteLine; customer: string; role: Role; readOnly: boolean; onChanged: () => void }) {
   const toast = useToast()
   const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<OverrideKind>('cadeau')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -18,45 +19,55 @@ export function PriceNotice({ line, role, readOnly, onChanged }: { line: QuoteLi
   if (line.priceStatus === 'ok') return null
 
   const waived = line.priceStatus === 'waived' && o
-  const offered = isOffered(line)
-  const run = async (action: () => Promise<void>, done: string) => {
+  const isCeo = role === 'admin_ceo'
+  const action = waived ? 'retirer' : isCeo ? 'accorder' : 'demander'
+  const TITLE = { retirer: 'Retirer la dérogation', accorder: 'Accorder la dérogation', demander: 'Demander une dérogation' }[action]
+  const DONE = { retirer: 'La dérogation a été retirée.', accorder: 'La dérogation a été accordée.', demander: 'La demande est envoyée au CEO.' }[action]
+  const canAct = !readOnly && (isCeo || line.priceStatus === 'below_min')
+
+  const close = () => {
+    setOpen(false)
+    setError(null)
+  }
+  const send = async () => {
+    const text = reason.trim()
+    if (!text) return setError('Indiquez le motif.')
     setBusy(true)
     try {
-      await action()
-      toast.success(done)
-      setOpen(false)
+      await (action === 'retirer' ? revokeOverride(line.id, text) : action === 'accorder' ? grantOverride(line.id, text) : requestOverride(line.id, kind, text))
+      toast.success(DONE)
+      close()
       setReason('')
-      setError(null)
       onChanged()
     } catch (e) {
-      const m = e instanceof ApiError ? e.message : 'L’action a échoué. Réessayez.'
-      if (open) setError(m)
-      else toast.error(m)
+      setError(e instanceof ApiError ? e.message : 'L’action a échoué. Réessayez.')
     } finally {
       setBusy(false)
     }
   }
-  const decide = () => {
-    if (!reason.trim()) return setError('Indiquez le motif.')
-    void (waived ? run(() => revokeOverride(line.id, reason.trim()), 'La dérogation a été retirée.') : run(() => grantOverride(line.id, reason.trim()), 'La dérogation a été accordée.'))
-  }
-  const canGrant = !readOnly && role === 'admin_ceo'
-  const title = waived
-    ? offered ? `Offert, avec l’accord de ${o.approvedBy ?? 'la direction'}` : `Dérogation accordée par ${o.approvedBy ?? 'le CEO'}`
-    : line.priceStatus === 'requested' ? (offered ? 'Ligne offerte : accord demandé au CEO' : 'Dérogation demandée')
-    : offered ? 'Ligne offerte : accord du CEO nécessaire' : `Prix inférieur au minimum de ${formatEuro(line.minPrice)}`
 
+  const title = waived ? `Dérogation accordée par ${o.approvedBy ?? 'le CEO'}` : line.priceStatus === 'requested' ? 'Dérogation demandée au CEO' : `Prix inférieur au minimum de ${formatEuro(line.minPrice)}`
   return (
     <Alert tone={waived ? 'ok' : line.priceStatus === 'requested' ? 'warn' : 'danger'} title={title} className="mt-2">
-      {waived && <p className="text-sm">Motif : {o.reason}{o.approvedAt ? ` (${formatDateTime(o.approvedAt)})` : ''}</p>}
-      {line.priceStatus === 'requested' && o && <p className="text-sm">Par {o.requestedBy ?? 'le commercial'}{o.requestedAt ? `, le ${formatDateTime(o.requestedAt)}` : ''}. {!offered && `Minimum : ${formatEuro(line.minPrice)}.`}</p>}
-      {!readOnly && role === 'commercial' && line.priceStatus === 'below_min' && <Button className="mt-2" loading={busy} onClick={() => void run(() => requestOverride(line.id), 'La dérogation a été demandée au CEO.')}>Demander une dérogation</Button>}
-      {canGrant && <Button className="mt-2" onClick={() => setOpen(true)}>{waived ? 'Retirer la dérogation' : 'Accorder une dérogation'}</Button>}
-      <Modal open={open} title={waived ? 'Retirer la dérogation ?' : 'Accorder une dérogation ?'} onClose={() => { setOpen(false); setError(null) }}>
+      {waived && <p>Motif : {o.reason}{o.approvedAt ? ` (${formatDateTime(o.approvedAt)})` : ''}</p>}
+      {line.priceStatus === 'requested' && o && <p>{o.kind ? `${o.kind} : ` : ''}{o.requestReason ?? ''} ({o.requestedBy ?? 'commercial'}{o.requestedAt ? `, ${formatDateTime(o.requestedAt)}` : ''})</p>}
+      {line.refusal && <p>Dernière demande refusée par le CEO : {line.refusal}</p>}
+      {canAct && <Button className="mt-2" onClick={() => setOpen(true)}>{TITLE}{action === 'demander' ? '' : '…'}</Button>}
+      <Modal open={open} title={TITLE} onClose={close}>
         <div className="space-y-4">
-          <p>« {line.label} » à {offered ? '0 € (offert)' : formatEuro(line.unitPrice)}{!offered && ` au lieu d’un minimum de ${formatEuro(line.minPrice)}`}.</p>
-          <Textarea label={waived ? 'Motif du retrait' : 'Motif de la dérogation'} required hint="Gardé dans l’historique avec votre nom." value={reason} onChange={(e) => setReason(e.target.value)} error={error ?? undefined} />
-          <Button variant={waived ? 'danger' : 'primary'} className="w-full" loading={busy} onClick={decide}>{waived ? 'Retirer la dérogation' : 'Accorder la dérogation'}</Button>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-ui bg-tint p-4">
+            <div className="col-span-2"><dt className="text-sm">Client</dt><dd className="font-semibold">{customer || 'À choisir'}</dd></div>
+            <div className="col-span-2"><dt className="text-sm">Produit</dt><dd className="font-semibold">{line.label}</dd></div>
+            <div><dt className="text-sm">Prix proposé</dt><dd className="font-semibold tabular-nums">{formatEuro(line.unitPrice)}</dd></div>
+            <div><dt className="text-sm">Prix minimum</dt><dd className="font-semibold tabular-nums">{formatEuro(line.minPrice)}</dd></div>
+          </dl>
+          {action === 'demander' && (
+            <Select label="Raison" value={kind} onChange={(e) => setKind(e.target.value as OverrideKind)}>
+              {OVERRIDE_KINDS.map((k) => <option key={k} value={k}>{OVERRIDE_KIND_LABELS[k]}</option>)}
+            </Select>
+          )}
+          <Textarea label="Motif" required hint={action === 'demander' ? 'Le CEO le lit avant de décider.' : 'Gardé dans l’historique avec votre nom.'} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} error={error ?? undefined} />
+          <Button variant={waived ? 'danger' : 'primary'} className="w-full" loading={busy} onClick={() => void send()}>{action === 'demander' ? 'Envoyer la demande au CEO' : TITLE}</Button>
         </div>
       </Modal>
     </Alert>

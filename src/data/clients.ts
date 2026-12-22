@@ -1,3 +1,4 @@
+import type { ClientSource, SourceStat } from '../domain/clientSources'
 import { api } from './http'
 
 export type Client = {
@@ -7,6 +8,7 @@ export type Client = {
   company: string | null
   phone: string | null
   email: string | null
+  source: ClientSource | null // 6.7 : comment le client nous a connus
 }
 
 export type ClientInput = Omit<Client, 'id'>
@@ -19,3 +21,5 @@ export const getClient = (id: string) => api<Client>('GET', `/clients/${id}`)
 export const createClientRecord = (input: ClientInput) => api<Client>('POST', '/clients', input)
 
 export const updateClientRecord = (id: string, input: ClientInput) => api<{ ok: true }>('PUT', `/clients/${id}`, input).then(() => undefined)
+
+export const listClientSources = () => api<SourceStat[]>('GET', '/clients/sources')

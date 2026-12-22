@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, MapPin, Navigation, Printer } from 'lucide-react'
-import { getMyPlanning, type PlanningItem } from '../../data/planning'
+import { getMyPlanning, type PlannedShift, type PlanningItem } from '../../data/planning'
 import { ASSIGN_ROLE_LABELS } from '../../domain/assignments'
 import { routeUrl } from '../../domain/eventTitle'
 import { formatTime, formatWeekdayShort } from '../../domain/format'
@@ -10,8 +10,16 @@ import { Button, Card, EmptyState, PageHeader, Tabs, buttonClass, usePaged, useT
 import { useAuth } from '../auth/AuthContext'
 import { TourList } from './TourList'
 
-// US5 et 6.1 : le terrain. Une carte par événement, avec l'heure, le lieu et l'itinéraire ; le reste est sur la fiche.
-// Le chauffeur voit « Ma tournée du jour » à la place d'« Aujourd'hui ».
+const Row = ({ day, hours, children }: { day?: string; hours: { start: string; end: string }; children: ReactNode }) => (
+  <>
+    {day && <p className="font-semibold">{formatWeekdayShort(day)}</p>}
+    <p className="text-2xl font-semibold leading-tight tabular-nums">{formatTime(hours.start)} – {formatTime(hours.end)}</p>
+    {children}
+  </>
+)
+
+// US5, 6.2 et 6.6 : le terrain. Une carte par jour de travail : mes heures, le lieu, l'itinéraire ; le reste est sur la fiche.
+// Le chauffeur voit « Ma tournée du jour », et ses autres jours sans fiche d'événement.
 export function PlanningPage() {
   const { profile } = useAuth()
   const toast = useToast()
@@ -19,50 +27,56 @@ export function PlanningPage() {
   const isDriver = profile?.fieldSubtype === 'chauffeur'
   const ranges: PlanningRange[] = isManager ? ['today', 'tomorrow', 'week', 'upcoming'] : ['today', 'tomorrow', 'week']
   const [range, setRange] = useState<PlanningRange>('today')
-  const [items, setItems] = useState<PlanningItem[] | null>(null)
-  const tour = isDriver && range === 'today'
+  const [data, setData] = useState<{ items: PlanningItem[]; shifts: PlannedShift[] } | null>(null)
+  // Un flexi-job qui conduit aujourd'hui a la même tournée qu'un chauffeur.
+  const tour = range === 'today' && (isDriver || (data?.items.some((i) => i.role === 'chauffeur') ?? false))
 
   useEffect(() => {
-    if (tour) return
-    setItems(null)
-    getMyPlanning(range).then((r) => setItems(r.items)).catch(() => {
-      setItems([])
+    if (isDriver && range === 'today') return
+    setData(null)
+    getMyPlanning(range).then(setData).catch(() => {
+      setData({ items: [], shifts: [] })
       toast.error('Impossible de charger votre planning. Réessayez dans un instant.')
     })
-  }, [range, tour, toast])
-  const { shown, more } = usePaged(items ?? [], 8, range)
+  }, [range, isDriver, toast])
 
-  const title = tour ? 'Ma tournée du jour' : isManager ? 'Mes événements' : 'Mon planning'
+  type Entry = { key: string; day: string; start: string; item?: PlanningItem; shift?: PlannedShift }
+  const entries: Entry[] = data ? [
+    ...data.items.map((i) => ({ key: i.eventId, day: i.eventDate, start: i.hours.start, item: i })),
+    ...data.shifts.map((s) => ({ key: s.id, day: s.day, start: s.start, shift: s })),
+  ].sort((a, b) => a.day.localeCompare(b.day) || a.start.localeCompare(b.start)) : []
+  const { shown, more } = usePaged(entries, 6, range)
   const showDate = range === 'week' || range === 'upcoming'
 
   return (
     <div className="space-y-5">
       <p className="hidden text-lg print:block">Traiteur Géraldine, {profile?.firstName} {profile?.lastName}, {PLANNING_RANGE_LABELS[range].toLowerCase()}</p>
-      <PageHeader title={title}>
+      <PageHeader title={tour ? 'Ma tournée du jour' : isManager ? 'Mes événements' : 'Mon planning'}>
         <Button className="max-md:hidden print:hidden" icon={<Printer className="h-5 w-5" aria-hidden />} onClick={() => window.print()}>Imprimer</Button>
       </PageHeader>
       <Tabs label="Période" value={range} onChange={setRange} tabs={ranges.map((r) => ({ id: r, label: PLANNING_RANGE_LABELS[r] }))} />
 
-      {tour ? <TourList /> : items === null ? <p>Chargement…</p> : items.length === 0 ? (
-        <EmptyState title="Rien de prévu" text={range === 'today' ? 'Vous ne travaillez pas aujourd’hui.' : 'Vous n’êtes affecté à aucun événement sur cette période.'} />
+      {tour ? <TourList /> : data === null ? <p>Chargement…</p> : entries.length === 0 ? (
+        <EmptyState title="Rien de prévu" text={range === 'today' ? 'Vous ne travaillez pas aujourd’hui.' : 'Rien n’est planifié sur cette période.'} />
       ) : (
-        <ul className="space-y-4">
-          {shown.map((i) => (
-            <li key={i.eventId} className="print:break-inside-avoid">
-              <Card className="relative hover:bg-accent-soft">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    {showDate && <p className="text-lg font-semibold">{formatWeekdayShort(i.eventDate)}</p>}
-                    <p className="text-3xl font-semibold tabular-nums">{formatTime(i.startTime)} – {formatTime(i.endTime)}</p>
-                    {/* Lien étiré : toute la carte est cliquable, sans imbriquer deux liens. */}
-                    <h2 className="mt-1"><Link to={`/fiche/${i.eventId}`} className="after:absolute after:inset-0 after:content-['']">{i.title}</Link></h2>
-                    {i.role && !isManager && <p>{ASSIGN_ROLE_LABELS[i.role]}</p>}
+        <ul className="space-y-3">
+          {shown.map(({ key, item: i, shift: s }) => (
+            <li key={key} className="print:break-inside-avoid">
+              {s ? <Card><Row day={showDate ? s.day : undefined} hours={s}><h2 className="mt-1">{s.placeLabel}</h2></Row>{s.place === 'cuisine' && <Link to="/cuisine" className={buttonClass('secondary', 'mt-3 max-md:w-full')}>Voir les plats à préparer</Link>}</Card> : i && (
+                <Card className={i.role === 'chauffeur' ? '' : 'relative hover:bg-accent-soft'}>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <Row day={showDate ? i.eventDate : undefined} hours={i.hours}>
+                        {/* Lien étiré : toute la carte est cliquable, sans imbriquer deux liens. */}
+                        <h2 className="mt-1">{i.role === 'chauffeur' ? 'Livraison' : <Link to={`/fiche/${i.eventId}`} className="after:absolute after:inset-0 after:rounded-ui after:content-['']">{i.title}</Link>}</h2>
+                        <p className="mt-1 flex items-start gap-2"><MapPin className="mt-0.5 h-5 w-5 shrink-0" aria-hidden /> <span>{i.location}{i.role && !isManager && i.role !== 'chauffeur' ? `, ${ASSIGN_ROLE_LABELS[i.role].toLowerCase()}` : ''}</span></p>
+                      </Row>
+                    </div>
+                    {i.role !== 'chauffeur' && <ChevronRight className="h-7 w-7 shrink-0 print:hidden" aria-hidden />}
                   </div>
-                  <ChevronRight className="h-7 w-7 shrink-0 print:hidden" aria-hidden />
-                </div>
-                <p className="mt-2 flex items-start gap-2 text-lg"><MapPin className="mt-0.5 h-6 w-6 shrink-0" aria-hidden /> {i.location}</p>
-                {i.location && <a href={routeUrl(i.location)} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'relative z-10 mt-3 max-md:w-full print:hidden')}><Navigation className="h-5 w-5" aria-hidden /> Itinéraire</a>}
-              </Card>
+                  {i.location && <a href={routeUrl(i.location)} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'relative z-10 mt-3 max-md:w-full print:hidden')}><Navigation className="h-5 w-5" aria-hidden /> Itinéraire</a>}
+                </Card>
+              )}
             </li>
           ))}
         </ul>

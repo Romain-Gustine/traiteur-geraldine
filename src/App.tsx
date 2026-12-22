@@ -27,14 +27,16 @@ import { StyleguidePage } from './features/styleguide/StyleguidePage'
 import { ToastProvider } from './ui'
 import { PreferencesProvider } from './features/settings/preferences'
 import { SettingsPage } from './features/settings/SettingsPage'
-import { KitchenBoardPage } from './features/kitchen/KitchenBoardPage'
+import { KitchenPage } from './features/kitchen/KitchenPage'
 import { RevenuePage } from './features/revenue/RevenuePage'
+import { DeparturesPage } from './features/ops/DeparturesPage'
 import { FollowUpPage } from './features/ops/FollowUpPage'
+import { MaterialPage } from './features/ops/MaterialPage'
 
 function RootRedirect() {
   const { profile, loading } = useAuth()
   if (loading) return null
-  return <Navigate to={profile ? homePath(profile.role) : '/login'} replace />
+  return <Navigate to={profile ? homePath(profile.role, profile.fieldSubtype) : '/login'} replace />
 }
 
 // Si l'API ne répond pas, on affiche l'écran d'attente à la place de toute l'application.
@@ -96,8 +98,14 @@ function Routing() {
                 <Route element={<RequireModule module="suivi" />}>
                   <Route path="/suivi" element={<FollowUpPage />} />
                 </Route>
+                <Route element={<RequireModule module="departs" />}>
+                  <Route path="/departs" element={<DeparturesPage />} />
+                </Route>
+                <Route element={<RequireModule module="materiel" />}>
+                  <Route path="/materiel" element={<MaterialPage />} />
+                </Route>
                 <Route element={<RequireModule module="cuisine" />}>
-                  <Route path="/cuisine/tablette" element={<KitchenBoardPage />} />
+                  <Route path="/cuisine" element={<KitchenPage />} />
                 </Route>
                 <Route element={<RequireModule module="reglages" />}>
                   <Route path="/reglages" element={<SettingsPage />} />

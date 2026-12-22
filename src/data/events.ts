@@ -1,5 +1,4 @@
 import type { QuoteState, QuoteTracking, StoredState } from '../domain/quoteTracking'
-import type { Margin } from '../domain/margin'
 import type { ServiceType } from '../domain/serviceTypes'
 import type { EventStatus } from '../domain/statuses'
 import type { Client } from './clients'
@@ -20,7 +19,11 @@ export type EventRecord = {
   onsiteContact: string | null
   invoiceNumber: string | null // US8 : numéro de la facture émise (dossier clôturé « Facturé »)
   archived: boolean
-  quote: { tracking: QuoteTracking; state: QuoteState; defaultFollowUpOn: string } // 6.6 : suivi du devis
+  followUpOn: string | null // 6.7 : date de relance, en prospection comme au devis
+  followUpDue: boolean
+  departedAt: string | null
+  departureNote: string | null
+  quote: { tracking: QuoteTracking; state: QuoteState; defaultFollowUpOn: string } // 6.7 : suivi du devis
   updatedAt: string
 }
 
@@ -57,9 +60,11 @@ export const updateEvent = (id: string, input: EventInput) => api<EventRecord>('
 // US12-3 : passage Demande → Devis (le serveur refuse si des champs obligatoires manquent).
 export const setEventStatus = (id: string, status: EventStatus) => api<EventRecord>('POST', `/events/${id}/status`, { status }).then(() => undefined)
 
-// 6.6 : suivi du devis ; un refus clôt le dossier (motif conservé).
+// 6.7 : suivi du devis ; un refus clôt le dossier (motif conservé).
 export const setTracking = (id: string, body: { status: StoredState; followUpOn?: string; reason?: string }) => api<EventRecord>('POST', `/events/${id}/tracking`, body)
 export const setArchived = (id: string, archived: boolean) => api<EventRecord>('POST', `/events/${id}/archive`, { archived })
 
-// 6.6 : coût de revient et marge, visibles du CEO seulement (403 pour les autres rôles).
-export const getMargin = (id: string) => api<Margin & { soldAtLoss: boolean }>('GET', `/events/${id}/margin`)
+// 6.7 : relances du client (note et prochaine date).
+export type FollowUp = { id: string; note: string | null; nextOn: string | null; at: string; by: string | null }
+export const listFollowUps = (id: string) => api<FollowUp[]>('GET', `/events/${id}/follow-ups`)
+export const addFollowUp = (id: string, note: string, nextOn: string) => api<EventRecord>('POST', `/events/${id}/follow-ups`, { note, nextOn })

@@ -46,7 +46,7 @@ export function RoleSwitcher({ onSwitched }: { onSwitched?: () => void }) {
     try {
       const next = await switchTo(a.id)
       // On reste sur la page si le nouveau rôle y a droit ; sinon, accueil de ce rôle.
-      if (!canAccessPath(next.role, location.pathname, next.fieldSubtype)) navigate(homePath(next.role), { replace: true })
+      if (!canAccessPath(next.role, location.pathname, next.fieldSubtype)) navigate(homePath(next.role, next.fieldSubtype), { replace: true })
       toast.success(`Vous êtes maintenant connecté en tant que ${accountLabel(next.role, next.fieldSubtype, next.firstName)}`)
       setOpen(false)
       onSwitched?.()

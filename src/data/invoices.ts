@@ -1,15 +1,14 @@
 import { api } from './http'
 
-export type ToInvoiceItem = { eventId: string; reference: string; title: string; customer: string; eventDate: string; guestCount: number | null; closedAt: string; totalIncl: number; reportSent: boolean }
+export type ToInvoiceItem = { eventId: string; number: string; reference: string; title: string; customer: string; eventDate: string; guestCount: number | null; totalIncl: number; reportReceived: boolean }
 export type IssuedInvoice = { id: string; eventId: string; number: string; reference: string; customer: string; issuedOn: string; totalIncl: number; exported: boolean }
 export type VatRate = { category: string; rate: number }
 
-export type InvoiceReport = { id: string; course: string | null; incidents: string | null; clientRemarks: string | null; gaps: string | null; sentAt: string | null; author: string }
-
 export type InvoiceView = {
-  issued: boolean
-  number: string | null
-  issuedOn: string | null
+  id: string
+  number: string
+  issuedOn: string
+  sentAt: string | null
   event: { id: string; reference: string; title: string; eventDate: string; location: string | null; guestCount: number | null }
   customer: { name: string; company: string | null; email: string | null; phone: string | null } | null
   lines: { label: string; category: string; quantity: number; unitPrice: number; vatRate: number; total: number }[]
@@ -17,14 +16,14 @@ export type InvoiceView = {
   totalExcl: number
   totalVat: number
   totalIncl: number
-  report: InvoiceReport | null // US2 : rapport d'événement envoyé, consultable avant l'émission
+  reportReceived: boolean // 6.5 : la facturation sait seulement que le rapport est reçu
 }
 
-// US8 : routes réservées à facturation et admin_ceo (contrôlé par le serveur).
+// US8 : routes réservées à facturation et admin_ceo. La facture est générée par le serveur à la clôture (6.3).
 export const listToInvoice = () => api<ToInvoiceItem[]>('GET', '/invoices/to-invoice')
 export const listIssued = () => api<IssuedInvoice[]>('GET', '/invoices/issued')
 export const getInvoice = (eventId: string) => api<InvoiceView>('GET', `/invoices/event/${eventId}`)
-export const issueInvoice = (eventId: string) => api<{ id: string; number: string; issuedOn: string }>('POST', `/invoices/event/${eventId}/issue`, {})
+export const markInvoiceSent = (eventId: string) => api<unknown>('POST', `/invoices/event/${eventId}/sent`, {})
 export const listVat = () => api<VatRate[]>('GET', '/invoices/vat')
 export const saveVat = (category: string, rate: number) => api<VatRate>('PUT', `/invoices/vat/${encodeURIComponent(category)}`, { rate })
 

@@ -7,7 +7,7 @@ import { formatDate, formatEuro, parseDecimal } from '../../domain/format'
 import { isValidVatRate } from '../../domain/invoice'
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Search, Table, Tabs, buttonClass, matches, usePaged, useToast } from '../../ui'
 
-// US8 : facturation. « À facturer » (du plus ancien au plus récent), factures émises, et taux de TVA dans leur propre onglet.
+// US8 : facturation. « À facturer » = factures générées à la clôture, pas encore transmises ; puis les transmises, et taux de TVA dans leur propre onglet.
 export function ToInvoicePage() {
   const toast = useToast()
   const [tab, setTab] = useState<'a_facturer' | 'emises' | 'tva'>('a_facturer')
@@ -37,7 +37,7 @@ export function ToInvoicePage() {
       toast.error(e instanceof ApiError ? e.message : 'Le taux n’a pas pu être enregistré.')
     }
   }
-  const todoList = (todo ?? []).filter((e) => matches(query, e.customer, e.reference, e.title))
+  const todoList = (todo ?? []).filter((e) => matches(query, e.customer, e.reference, e.title, e.number))
   const issuedList = (issued ?? []).filter((i) => matches(query, i.customer, i.reference, i.number))
   const a = usePaged(todoList, 8, query)
   const b = usePaged(issuedList, 15, query)
@@ -48,12 +48,12 @@ export function ToInvoicePage() {
         {tab === 'emises' && <a href={exportAllUrl} download className={buttonClass('secondary')}><Download className="h-5 w-5" aria-hidden /> Exporter les nouvelles factures (CSV)</a>}
       </PageHeader>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Tabs label="Facturation" value={tab} onChange={(t) => { setTab(t); setQuery('') }} tabs={[{ id: 'a_facturer', label: 'À facturer', count: todo?.length ?? 0 }, { id: 'emises', label: 'Factures émises', count: issued?.length ?? 0 }, { id: 'tva', label: 'Taux de TVA' }]} />
+        <Tabs label="Facturation" value={tab} onChange={(t) => { setTab(t); setQuery('') }} tabs={[{ id: 'a_facturer', label: 'À facturer', count: todo?.length ?? 0 }, { id: 'emises', label: 'Factures transmises', count: issued?.length ?? 0 }, { id: 'tva', label: 'Taux de TVA' }]} />
         {tab !== 'tva' && <Search className="lg:ml-auto lg:w-80" label="Client ou référence" value={query} onChange={setQuery} />}
       </div>
 
       {tab === 'a_facturer' && (todo === null ? <p>Chargement…</p> : todoList.length === 0 ? (
-        <EmptyState title="Rien à facturer" text="Les événements clôturés apparaissent ici, du plus ancien au plus récent." />
+        <EmptyState title="Rien à facturer" text="La facture d’un événement arrive ici dès sa clôture." />
       ) : (
         <ul className="space-y-3">
           {a.shown.map((e) => (
@@ -63,10 +63,10 @@ export function ToInvoicePage() {
                   <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-2">
                     <div>
                       <h2>{e.customer}</h2>
-                      <p>{formatDate(e.eventDate)} · {e.reference}</p>
+                      <p>{e.number} · événement du {formatDate(e.eventDate)}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-4">
-                      {!e.reportSent && <Badge tone="warn">Pas de rapport</Badge>}
+                      <Badge tone={e.reportReceived ? 'ok' : 'info'}>{e.reportReceived ? 'Rapport reçu' : 'Rapport attendu'}</Badge>
                       <p className="text-2xl font-semibold tabular-nums">{formatEuro(e.totalIncl)} <span className="text-sm font-normal">TVAC</span></p>
                     </div>
                   </div>
@@ -79,9 +79,9 @@ export function ToInvoicePage() {
         </ul>
       ))}
 
-      {tab === 'emises' && (issued === null ? <p>Chargement…</p> : issuedList.length === 0 ? <EmptyState title="Aucune facture émise" /> : (
+      {tab === 'emises' && (issued === null ? <p>Chargement…</p> : issuedList.length === 0 ? <EmptyState title="Aucune facture transmise" /> : (
         <>
-          <Table caption="Factures émises" rows={b.shown} rowKey={(i) => i.id} columns={[
+          <Table caption="Factures transmises" rows={b.shown} rowKey={(i) => i.id} columns={[
             { header: 'Facture', cell: (i) => <Link className="inline-flex min-h-11 items-center font-semibold text-accent-ink underline underline-offset-4" to={`/factures/${i.eventId}`}>{i.number}</Link> },
             { header: 'Client', cell: (i) => i.customer },
             { header: 'Émise le', cell: (i) => formatDate(i.issuedOn), secondary: true },

@@ -35,7 +35,7 @@ export function AssignmentsPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Affectations">
-        <Link to="/planning-semaine" className={buttonClass('secondary')}><CalendarRange className="h-5 w-5" aria-hidden /> Planning de la semaine</Link>
+        <Link to="/planning-semaine" className={buttonClass('secondary')}><CalendarRange className="h-5 w-5" aria-hidden /> Planning et heures</Link>
       </PageHeader>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <Tabs label="Événements" value={tab} onChange={setTab} tabs={[{ id: 'manque', label: 'À compléter', count: all.filter((e) => !e.complete).length }, { id: 'complet', label: 'Complets', count: all.filter((e) => e.complete).length }]} />

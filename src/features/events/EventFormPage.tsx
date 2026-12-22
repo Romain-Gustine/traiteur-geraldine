@@ -11,31 +11,28 @@ import { checkPrepareQuote, getMissingFields } from '../../domain/eventRules'
 import { routeUrl } from '../../domain/eventTitle'
 import { formatDateTime, formatTime, formatWeekdayShort, todayIso } from '../../domain/format'
 import { isArchivable, isEditableInPhase1 } from '../../domain/statuses'
-import { Alert, Button, Card, Disclosure, PageHeader, Tabs, buttonClass, useToast } from '../../ui'
+import { Alert, Button, Card, PageHeader, Tabs, buttonClass, useToast } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
-import { ChecklistCard } from '../ops/ChecklistCard'
-import { NotesList } from '../ops/NotesList'
-import { ProposalCard } from '../ops/ProposalCard'
-import { useOps } from '../ops/useOps'
 import { contactText } from '../planning/TourList'
 import { ReportSection } from '../reports/ReportSection'
 import { ClientSection } from './ClientSection'
 import { DossierStatus, clientName } from './EventsListPage'
-import { FinanceSection } from './FinanceSection'
 import { emptyForm, formFromEvent, toDraft, toEventInput, type FormState } from './formState'
 import { HistoryPanel } from './HistoryPanel'
-import { MenuSection } from './MenuSection'
 import { ModifyOrderModal } from './ModifyOrderModal'
 import { NeedsPanel } from './NeedsPanel'
 import { nextStep } from './nextStep'
+import { QuoteSection } from './QuoteSection'
+import { SalesCard } from './SalesCard'
 import { useQuoteLines } from './useQuoteLines'
 import { ValidationModal } from './ValidationModal'
 
-const SECTIONS = ['client', 'menu', 'equipe', 'materiel', 'finances', 'rapport', 'historique'] as const
+const SECTIONS = ['demande', 'devis', 'ressources', 'rapport', 'historique'] as const
 type Section = (typeof SECTIONS)[number]
-const LABELS: Record<Section, string> = { client: 'Client', menu: 'Menu', equipe: 'Équipe', materiel: 'Matériel et livraison', finances: 'Finances', rapport: 'Rapport', historique: 'Historique' }
+const LABELS: Record<Section, string> = { demande: 'Demande', devis: 'Devis', ressources: 'Ressources', rapport: 'Rapport', historique: 'Historique' }
 
-// Écran « dossier » (US12, 6.1) : tout ce qui concerne une commande est ici, découpé en sections toujours accessibles en haut.
+// Écran « dossier » (US12) : une commande, cinq onglets. L'en-tête fixe dit qui, quand, où on en est et quoi faire ensuite.
+// Le commercial n'a pas d'onglet « Rapport » (6.5).
 export function EventFormPage() {
   const { id } = useParams()
   return id ? <Dossier key={id} id={id} /> : <NewEvent />
@@ -77,7 +74,7 @@ function NewEvent() {
       const created = await createEvent(toEventInput(form))
       if (quote) await setEventStatus(created.id, 'devis')
       toast.success(quote ? `Le dossier ${created.reference} est créé. Composez maintenant le menu.` : `Le brouillon ${created.reference} a été enregistré.`)
-      navigate(`/dossiers/${created.id}${quote ? '?section=menu' : ''}`, { replace: true })
+      navigate(`/dossiers/${created.id}${quote ? '?section=devis' : ''}`, { replace: true })
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'L’enregistrement a échoué. Réessayez.')
     } finally {
@@ -109,7 +106,6 @@ function Dossier({ id }: { id: string }) {
   const bump = useCallback(() => setVersion((v) => v + 1), [])
   const quote = useQuoteLines(id, version, bump)
   const running = event?.status === 'commande' || event?.status === 'en_cours'
-  const { ops, setOps, reload: reloadOps } = useOps(event && event.status !== 'demande' && event.status !== 'refuse' ? id : undefined, version)
 
   useEffect(() => {
     getEvent(id).then(setEvent).catch(() => {
@@ -130,9 +126,9 @@ function Dossier({ id }: { id: string }) {
   const status = event.status
   const editable = isEditableInPhase1(status)
   const missing = status === 'demande' ? getMissingFields(toDraft(form)) : []
-  const visible = SECTIONS.filter((s) => (s === 'rapport' ? status === 'en_cours' || status === 'cloture' : s === 'client' || s === 'historique' || status !== 'demande'))
+  const visible = SECTIONS.filter((s) => (s === 'rapport' ? isCeo && (status === 'en_cours' || status === 'cloture') : s === 'demande' || s === 'historique' || status !== 'demande'))
   const asked = params.get('section') as Section | null
-  const section: Section = asked && visible.includes(asked) ? asked : status === 'demande' || status === 'refuse' ? 'client' : 'menu'
+  const section: Section = asked && visible.includes(asked) ? asked : status === 'demande' || status === 'refuse' ? 'demande' : 'devis'
   const go = (s: Section) => setParams({ section: s }, { replace: true })
   const onEvent = (e: EventRecord) => {
     setEvent(e)
@@ -158,7 +154,7 @@ function Dossier({ id }: { id: string }) {
     try {
       await setEventStatus(event.id, 'devis')
       toast.success('Le dossier est au stade Devis. Composez maintenant le menu.')
-      go('menu')
+      go('devis')
       bump()
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Le passage au devis a échoué. Réessayez.')
@@ -178,7 +174,7 @@ function Dossier({ id }: { id: string }) {
     status === 'demande' ? <Button variant="primary" icon={<ArrowRight className="h-5 w-5" aria-hidden />} loading={saving} onClick={() => void prepareQuote()}>Préparer le devis</Button>
     : status === 'devis' ? <Button variant="primary" icon={<ClipboardCheck className="h-5 w-5" aria-hidden />} onClick={() => setDialog('valider')}>Valider la commande</Button>
     : running && info && info.mode !== 'refuse' ? <Button variant="primary" icon={<Pencil className="h-5 w-5" aria-hidden />} onClick={() => setDialog('modifier')}>Modifier la commande</Button>
-    : status === 'cloture' && isCeo ? <Link to={`/factures/${event.id}`} className={buttonClass(event.invoiceNumber ? 'secondary' : 'primary')}><ReceiptText className="h-5 w-5" aria-hidden /> {event.invoiceNumber ? 'Voir la facture' : 'Facturer'}</Link>
+    : status === 'cloture' && isCeo ? <Link to={`/factures/${event.id}`} className={buttonClass('primary')}><ReceiptText className="h-5 w-5" aria-hidden /> Voir la facture</Link>
     : null
 
   return (
@@ -206,71 +202,57 @@ function Dossier({ id }: { id: string }) {
       </div>
 
       {/* Alertes du dossier : seulement ce qui demande une action. */}
-      {ops && <NotesList unreadOnly notes={ops.notes} onChange={() => void reloadOps()} />}
       {running && info?.pending.map((p) => (
-        <Alert key={p.id} tone="warn" title="Demande de modification en attente d’accord">
+        <Alert key={p.id} tone="warn" title="Modification en attente de l’accord du CEO">
           <ul>{p.lines.map((l) => <li key={l}>{l}</li>)}</ul>
           <p className="text-sm">{p.requestedBy}, {formatDateTime(p.requestedAt)}</p>
           {isCeo && <Link className="mt-1 inline-flex min-h-11 items-center font-semibold underline underline-offset-4" to="/modifications">Accepter ou refuser</Link>}
         </Alert>
       ))}
-      {running && ops?.warning && <Alert tone="warn" title={ops.warning}>{section !== 'materiel' && <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => go('materiel')}>Ouvrir les contrôles</button>}</Alert>}
-      {running && info && info.warnings.length > 0 && (
-        <Disclosure summary={<span>Ressources insuffisantes ce jour-là{info.forced ? ', validation forcée' : ''}</span>}>
-          <ul className="space-y-1">{info.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-          {info.forced && <p className="mt-2">Validation forcée par {info.forced.by} le {formatDateTime(info.forced.at)} : « {info.forced.justification} »</p>}
-        </Disclosure>
-      )}
+      {running && event.departureNote && <Alert tone="warn" title={`Parti avec une ${event.departureNote.charAt(0).toLowerCase()}${event.departureNote.slice(1)}`} />}
 
-      {section === 'client' && <ClientSection form={form} client={client} editable={editable} missing={missing} saving={saving} set={set} onClient={onClient} onSave={() => void save().then((ok) => ok && toast.success('Le brouillon a été enregistré.'))} />}
-
-      {section === 'menu' && (
+      {section === 'demande' && (
         <>
-          <MenuSection eventId={id} guestCount={event.guestCount} readOnly={status !== 'devis'} quote={quote} />
-          {running && ops?.proposals && <ProposalCard eventId={id} domain="cuisine" proposals={ops.proposals} guestCount={event.guestCount} onChange={setOps} />}
+          <ClientSection form={form} client={client} editable={editable} missing={missing} saving={saving} set={set} onClient={onClient} onSave={() => void save().then((ok) => ok && toast.success('Le brouillon a été enregistré.'))} />
+          {status === 'demande' && <SalesCard event={event} onChanged={onEvent} />}
         </>
       )}
 
-      {section === 'equipe' && (
+      {section === 'devis' && (
         <>
-          {running && ops?.proposals?.rh.canValidate ? <ProposalCard eventId={id} domain="rh" proposals={ops.proposals} guestCount={event.guestCount} onChange={setOps} />
-            : <NeedsPanel part="equipe" eventId={id} guestCount={event.guestCount} readOnly={status !== 'devis' && status !== 'commande'} refreshKey={version} onSaved={bump} />}
+          {status === 'devis' && <SalesCard event={event} onChanged={onEvent} />}
+          <QuoteSection event={event} role={profile.role} quote={quote} />
+        </>
+      )}
+
+      {section === 'ressources' && (
+        <>
+          {running && info && info.warnings.length > 0 && (
+            <Alert tone="warn" title={`Ressources insuffisantes ce jour-là${info.forced ? ' (validation forcée)' : ''}`}>
+              <ul className="space-y-1">{info.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+              {info.forced && <p className="mt-2">Forcé par {info.forced.by} le {formatDateTime(info.forced.at)} : « {info.forced.justification} »</p>}
+            </Alert>
+          )}
+          <NeedsPanel eventId={id} guestCount={event.guestCount} readOnly={status !== 'devis'} refreshKey={version} onSaved={bump} />
           {running && (
-            <Card title="Personnes affectées" actions={isCeo ? <Link to={`/affectations/${id}`} className={buttonClass('secondary')}><UsersRound className="h-5 w-5" aria-hidden /> Affecter l’équipe</Link> : undefined}>
+            <Card title="Équipe affectée" actions={isCeo ? <Link to={`/affectations/${id}`} className={buttonClass('secondary')}><UsersRound className="h-5 w-5" aria-hidden /> Affecter l’équipe</Link> : undefined}>
               {!sheet || sheet.staff.length === 0 ? <p>Personne pour le moment. Les noms sont choisis quelques jours avant l’événement.</p> : (
                 <ul className="grid gap-x-8 sm:grid-cols-2">{sheet.staff.map((s, i) => <li key={i} className="flex justify-between gap-3 border-b border-line py-2"><span className="font-semibold">{s.name}</span><span>{ASSIGN_ROLE_LABELS[s.role]}</span></li>)}</ul>
               )}
+              {sheet && sheet.vehicles.length > 0 && <p className="mt-3">Véhicules : {sheet.vehicles.map((v) => `${v.name} (${v.plate})`).join(', ')}</p>}
+            </Card>
+          )}
+          {event.location && (
+            <Card title="Livraison" actions={<a href={routeUrl(event.location)} target="_blank" rel="noreferrer" className={buttonClass('secondary')}><ExternalLink className="h-5 w-5" aria-hidden /> Itinéraire</a>}>
+              <p className="flex items-start gap-2 font-semibold"><MapPin className="mt-0.5 h-5 w-5 shrink-0" aria-hidden /> {event.location}</p>
+              <p className="mt-1 flex items-start gap-2"><Phone className="mt-0.5 h-5 w-5 shrink-0" aria-hidden /> {event.onsiteContact ? contactText(event.onsiteContact) : 'Contact sur place à compléter'}</p>
             </Card>
           )}
         </>
       )}
 
-      {section === 'materiel' && (
-        <>
-          <Card title="Livraison">
-            <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
-              <div className="space-y-2 text-lg">
-                <p className="flex items-start gap-2 font-semibold"><MapPin className="mt-0.5 h-6 w-6 shrink-0" aria-hidden /> {event.location ?? 'Lieu à compléter'}</p>
-                <p className="flex items-start gap-2"><Phone className="mt-0.5 h-6 w-6 shrink-0" aria-hidden /> {event.onsiteContact ? contactText(event.onsiteContact) : 'Contact sur place à compléter'}</p>
-                {sheet && sheet.vehicles.length > 0 && <p>Véhicules affectés : {sheet.vehicles.map((v) => `${v.name} (${v.plate})`).join(', ')}</p>}
-              </div>
-              {event.location && <a href={routeUrl(event.location)} target="_blank" rel="noreferrer" className={buttonClass('secondary')}><ExternalLink className="h-5 w-5" aria-hidden /> Itinéraire</a>}
-            </div>
-          </Card>
-          {running && ops?.proposals?.logistique.canValidate ? <ProposalCard eventId={id} domain="logistique" proposals={ops.proposals} guestCount={event.guestCount} onChange={setOps} />
-            : <NeedsPanel part="materiel" eventId={id} guestCount={event.guestCount} readOnly={status !== 'devis' && status !== 'commande'} refreshKey={version} onSaved={bump} />}
-          {running && ops && <div className="grid items-start gap-5 xl:grid-cols-2">{ops.checklists.map((l) => <ChecklistCard key={l.id} eventId={id} list={l} onChange={setOps} />)}</div>}
-        </>
-      )}
-
-      {section === 'finances' && <FinanceSection event={event} role={profile.role} quote={quote} refreshKey={version} onEvent={onEvent} />}
       {section === 'rapport' && <ReportSection eventId={id} status={status} />}
-      {section === 'historique' && (
-        <>
-          {ops && ops.notes.some((n) => n.readAt) && <NotesList notes={ops.notes.filter((n) => n.readAt)} onChange={() => void reloadOps()} />}
-          <HistoryPanel eventId={id} refreshKey={version} />
-        </>
-      )}
+      {section === 'historique' && <HistoryPanel eventId={id} refreshKey={version} />}
 
       <ValidationModal eventId={id} open={dialog === 'valider'} onClose={() => setDialog(null)} onValidated={onEvent} />
       {dialog === 'modifier' && info && quote.lines && (

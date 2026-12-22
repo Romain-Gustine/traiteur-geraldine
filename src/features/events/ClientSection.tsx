@@ -1,5 +1,6 @@
 import { Save } from 'lucide-react'
 import type { Client } from '../../data/clients'
+import { CLIENT_SOURCE_LABELS } from '../../domain/clientSources'
 import type { RequiredField } from '../../domain/eventRules'
 import { formatDate, formatTime, formatWeekdayShort } from '../../domain/format'
 import { SERVICE_TYPES, SERVICE_TYPE_LABELS, type ServiceType } from '../../domain/serviceTypes'
@@ -25,7 +26,7 @@ type Props = {
   onSave: () => void
 }
 
-// Section « Client » : qui, quand, où, combien. Formulaire tant que le dossier est modifiable, simple lecture ensuite.
+// Onglet « Demande » : qui, quand, où, combien. Formulaire tant que le dossier est modifiable, simple lecture ensuite.
 export function ClientSection({ form, client, editable, missing, saving, set, onClient, onSave }: Props) {
   const isMissing = (f: RequiredField) => missing.includes(f)
   if (!editable) {
@@ -33,6 +34,7 @@ export function ClientSection({ form, client, editable, missing, saving, set, on
       <Card title="Client et événement">
         <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
           <Row label="Client" value={client ? `${client.firstName} ${client.lastName}${client.company ? `, ${client.company}` : ''}` : ''} />
+          <Row label="Nous a connus par" value={client?.source ? CLIENT_SOURCE_LABELS[client.source] : ''} />
           <Row label="Coordonnées" value={[client?.phone, client?.email].filter(Boolean).join(' · ')} />
           <Row label="Date et heures" value={form.eventDate ? `${formatWeekdayShort(form.eventDate).split(' ')[0]} ${formatDate(form.eventDate)}, ${formatTime(form.startTime)} – ${formatTime(form.endTime)}` : ''} />
           <Row label="Personnes" value={form.guestCount} />

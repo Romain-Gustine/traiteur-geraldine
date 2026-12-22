@@ -1,5 +1,6 @@
 import type { AssignRole, Conflict, CoverageLine } from '../domain/assignments'
 import type { ResourceNeeds } from '../domain/feasibility'
+import type { ShiftPlace } from '../domain/shifts'
 import { ApiError, api } from './http'
 
 export type AssignEventBrief = {
@@ -16,7 +17,7 @@ export type AssignEventBrief = {
   complete: boolean
 }
 
-export type AssignedItem = { id: string; userId: string | null; name: string | null; role: AssignRole | null; fieldSubtype: string | null; vehicleId: string | null; vehicleName: string | null; plate: string | null; forcedReason: string | null }
+export type AssignedItem = { id: string; userId: string | null; name: string | null; role: AssignRole | null; fieldSubtype: string | null; vehicleId: string | null; vehicleName: string | null; plate: string | null; forcedReason: string | null; hours: { start: string; end: string } | null }
 export type Candidate = { id: string; name: string; role: string; fieldSubtype: string | null; roles: AssignRole[]; alreadyAssigned: boolean; conflicts: Conflict[] }
 export type VehicleCandidate = { id: string; name: string; plate: string; kind: string; alreadyAssigned: boolean; conflicts: Conflict[] }
 export type AssignDetail = {
@@ -46,3 +47,11 @@ export async function assign(eventId: string, body: { userId?: string; vehicleId
     throw e
   }
 }
+
+// 6.2 : une journée de l'équipe : qui fait quoi, et à quelles heures.
+export type DayWork = { assignmentId: string; eventId: string; title: string; location: string | null; role: AssignRole; encoded: boolean; closed: boolean; start: string; end: string }
+export type DayPerson = { id: string; name: string; role: string; fieldSubtype: string | null; canLead: boolean; absent: boolean; available: boolean; events: DayWork[]; shift: { id: string; start: string; end: string; place: ShiftPlace } | null }
+export const getTeamDay = (day: string) => api<{ day: string; today: string; people: DayPerson[] }>('GET', `/assignments/day?day=${day}`)
+export const saveHours = (assignmentId: string, start: string, end: string) => api<{ ok: true }>('PUT', `/assignments/hours/${assignmentId}`, { start, end })
+export const saveShift = (body: { userId: string; day: string; start: string; end: string; place: ShiftPlace }) => api<{ ok: true }>('POST', '/assignments/shifts', body)
+export const removeShift = (id: string) => api<{ ok: true }>('DELETE', `/assignments/shifts/${id}`)

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { modulesForRole, type FieldSubtype, type Role } from '../../domain/roles'
 import { Button } from '../../ui'
-import { COMMON_STEPS, ROLE_TEXTS, SECTION_TEXTS } from './texts'
+import { COMMON_STEPS, DRIVER_PLANNING, ROLE_TEXTS, SECTION_TEXTS } from './texts'
 
 type Step = { id: string; title: string; text: string }
 type Rect = { top: number; left: number; width: number; height: number }
 
 export function stepsFor(role: Role, subtype: FieldSubtype | null): Step[] {
-  const sections = modulesForRole(role, subtype).map((m) => ({ id: m.id as string, title: m.label, text: ROLE_TEXTS[role]?.[m.id] ?? SECTION_TEXTS[m.id] ?? '' }))
+  const sections = modulesForRole(role, subtype).map((m) => ({ id: m.id as string, title: m.label, text: (m.id === 'planning' && subtype === 'chauffeur' ? DRIVER_PLANNING : undefined) ?? ROLE_TEXTS[role]?.[m.id] ?? SECTION_TEXTS[m.id] ?? '' }))
   return [...sections, ...COMMON_STEPS]
 }
 
